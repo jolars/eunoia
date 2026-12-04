@@ -52,6 +52,13 @@ const SMALL_SMOOTH_MAX_SETS: usize = 3;
 /// Restart count used by the small-smooth fast path.
 const SMALL_SMOOTH_N_RESTARTS: usize = 3;
 
+fn optimizer_cost<S: basin::State<Float = f64>>(result: &basin::OptimizationResult<S>) -> f64 {
+    result
+        .current_record()
+        .and_then(|record| record.cost)
+        .expect("solver evaluated its final iterate")
+}
+
 /// Fitter for creating diagram layouts from specifications.
 ///
 /// `S` selects the fitting shape; specifications are shape-agnostic.

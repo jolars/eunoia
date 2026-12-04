@@ -413,9 +413,9 @@ fn run_lm_or_lbfgs<S: DiagramShape + Copy + 'static>(
             .run()
             .expect("solver problem is infallible");
             let final_param = result.param().clone();
-            // basin LM's `state.cost()` is ½·Σrᵢ² over the normalised
+            // Basin LM’s objective is ½·Σrᵢ² over the normalised
             // residuals; the existing loss is Σrᵢ², so ×2.
-            let final_loss = result.cost() * 2.0;
+            let final_loss = super::optimizer_cost(&result) * 2.0;
             Ok((final_param, final_loss))
         }
         Err(_incompatible_loss) if !config.loss_type.is_smooth() => {
@@ -467,11 +467,12 @@ pub(crate) fn run_lm_recorded<S: DiagramShape + Copy + 'static>(
         basin::PointState::new(initial_param.clone()),
     )
     .max_iter(config.max_iterations.max(1) as u64)
+    .into_local()
     .observe_with(observer, basin::ObserverMode::Always)
     .run()
     .expect("solver problem is infallible");
-    // basin LM's `state.cost()` is ½·Σrᵢ²; the reported loss is Σrᵢ², so ×2.
-    Ok((result.param().clone(), result.cost() * 2.0))
+    // Basin LM’s objective is ½·Σrᵢ²; the reported loss is Σrᵢ², so ×2.
+    Ok((result.param().clone(), super::optimizer_cost(&result) * 2.0))
 }
 
 /// Run box-constrained Levenberg-Marquardt (`basin::BoundedLevenbergMarquardt`),
@@ -536,7 +537,7 @@ fn run_bounded_lm<S: DiagramShape + Copy + 'static>(
             let final_param = result.param().clone();
             // The solver reports ½·Σrᵢ² over the normalised residuals; the
             // configured loss is Σrᵢ², so ×2 (matches the LM arm).
-            let final_loss = result.cost() * 2.0;
+            let final_loss = super::optimizer_cost(&result) * 2.0;
             Ok((final_param, final_loss))
         }
         // No least-squares problem for non-`SumSquared` losses — fall back
@@ -680,7 +681,10 @@ fn run_nelder_mead<S: DiagramShape + Copy + 'static>(
         .max_iter(config.max_iterations as u64)
         .run()
         .expect("solver problem is infallible");
-    Ok((DVector::from_vec(result.param().clone()), result.cost()))
+    Ok((
+        DVector::from_vec(result.param().clone()),
+        super::optimizer_cost(&result),
+    ))
 }
 
 /// Run OrthoMADS (`basin::Mads`), the mesh-adaptive direct-search counterpart to
@@ -732,10 +736,13 @@ fn run_mads<S: DiagramShape + Copy + 'static>(
     let min_poll_size = config.tolerance.clamp(1e-12, 0.5);
     let solver = basin::Mads::new().with_minimum_poll_size(min_poll_size);
     let result = basin::Executor::new(cost_function, solver, state)
-        .max_cost_evals(max_evals)
+        .max_evaluations(basin::EvaluationKind::Cost, max_evals)
         .run()
         .expect("solver problem is infallible");
-    Ok((DVector::from_vec(result.param().clone()), result.cost()))
+    Ok((
+        DVector::from_vec(result.param().clone()),
+        super::optimizer_cost(&result),
+    ))
 }
 
 /// Run unbounded L-BFGS (`basin::LBFGS`) from `initial_param` over the smooth
@@ -767,15 +774,17 @@ fn run_lbfgs<S: DiagramShape + Copy + 'static>(
     };
     let x0 = initial_param.as_slice().to_vec();
     let solver = basin::Lbfgs::new()
-        .unbounded()
         .with_m_capacity(10)
-        .with_absolute_gradient_tolerance(config.tolerance)
+        .with_absolute_gradient_l2_tolerance(config.tolerance)
         .with_absolute_cost_change_tolerance(config.tolerance);
     let result = basin::Executor::new(cost_function, solver, basin::FirstOrderState::new(x0))
         .max_iter(config.max_iterations.max(1) as u64)
         .run()
         .expect("solver problem is infallible");
-    (DVector::from_vec(result.param().clone()), result.cost())
+    (
+        DVector::from_vec(result.param().clone()),
+        super::optimizer_cost(&result),
+    )
 }
 
 /// Run the bounded CMA-ES global-escape stage and return its best candidate as
@@ -831,7 +840,7 @@ fn run_bounded_cmaes<S: DiagramShape + Copy + 'static>(
         .max_iter(100)
         .run()
         .expect("solver problem is infallible");
-    (result.param().clone(), result.cost())
+    (result.param().clone(), super::optimizer_cost(&result))
 }
 
 /// Outer-loop generation budget for the memetic escape solvers
@@ -857,12 +866,12 @@ fn lm_solver(config: &FinalLayoutConfig) -> basin::LevenbergMarquardt<DVector<f6
     // The model-reduction test also checks predicted progress, so a rejected
     // step cannot falsely satisfy an ordinary cost-change convergence test.
     basin::LevenbergMarquardt::<DVector<f64>, DMatrix<f64>>::new()
-        .with_absolute_gradient_tolerance(None)
+        .with_absolute_gradient_infinity_tolerance(None)
         .with_gradient_orthogonality_tolerance(optional_lm_tolerance(config.gtol.unwrap_or(1e-8)))
         .with_relative_model_reduction_tolerance(optional_lm_tolerance(
             config.ftol.unwrap_or(config.tolerance),
         ))
-        .with_relative_step_tolerance(optional_lm_tolerance(config.xtol.unwrap_or(1e-6)))
+        .with_relative_trial_step_tolerance(optional_lm_tolerance(config.xtol.unwrap_or(1e-6)))
 }
 
 /// Finite surrogate half-width for the ellipse angle's `±∞` box bound when DE

@@ -238,9 +238,8 @@ fn run_attempt(
                 },
             };
             let solver = basin::Lbfgs::new()
-                .unbounded()
                 .with_m_capacity(10)
-                .with_absolute_gradient_tolerance(f64::EPSILON.sqrt())
+                .with_absolute_gradient_l2_tolerance(f64::EPSILON.sqrt())
                 .with_absolute_cost_change_tolerance(f64::EPSILON);
             let result = basin::Executor::new(
                 cost_function,
@@ -250,7 +249,7 @@ fn run_attempt(
             .max_iter(200)
             .run()
             .expect("solver problem is infallible");
-            Ok((result.cost(), result.param().clone()))
+            Ok((super::optimizer_cost(&result), result.param().clone()))
         }
         MdsSolver::LevenbergMarquardt => {
             let problem = LmMdsProblem::new(distances, relationships, n_sets);
@@ -265,7 +264,10 @@ fn run_attempt(
             .expect("solver problem is infallible");
             // basin LM minimises ½·Σrᵢ² with rᵢ = raw_dᵢ / sqrt(target_norm);
             // MdsCost returns Σ raw_d² / target_norm = Σ rᵢ², so ×2.
-            Ok((result.cost() * 2.0, result.param().as_slice().to_vec()))
+            Ok((
+                super::optimizer_cost(&result) * 2.0,
+                result.param().as_slice().to_vec(),
+            ))
         }
     }
 }
@@ -294,6 +296,7 @@ pub(crate) fn run_mds_recorded(
         basin::PointState::new(initial_param.clone()),
     )
     .max_iter(200)
+    .into_local()
     .observe_with(observer, basin::ObserverMode::Always)
     .run()
     .expect("solver problem is infallible");
@@ -307,10 +310,10 @@ fn mds_lm_solver() -> basin::LevenbergMarquardt<DVector<f64>, DMatrix<f64>> {
     let lm_tol = 1e-10;
     basin::LevenbergMarquardt::new()
         .with_tau(1.0)
-        .with_absolute_gradient_tolerance(None)
+        .with_absolute_gradient_infinity_tolerance(None)
         .with_gradient_orthogonality_tolerance(lm_tol)
         .with_relative_model_reduction_tolerance(lm_tol)
-        .with_relative_step_tolerance(lm_tol)
+        .with_relative_trial_step_tolerance(lm_tol)
 }
 
 /// `Vec<f64>`-param adapter wrapping [`MdsCost`] for basin's gradient-based
