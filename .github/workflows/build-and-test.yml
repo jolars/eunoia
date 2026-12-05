@@ -142,6 +142,8 @@ jobs:
 
       - name: Set up Diplodocus
         uses: jolars/setup-diplodocus@v1
+        with:
+          version: "0.16.0"
 
       - name: Install web dependencies
         run: pnpm install --frozen-lockfile

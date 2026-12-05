@@ -60,6 +60,8 @@ jobs:
 
       - name: Set up Diplodocus
         uses: jolars/setup-diplodocus@v1
+        with:
+          version: "0.16.0"
 
       - name: Prepare package documentation
         uses: ./.github/actions/prepare-docs
