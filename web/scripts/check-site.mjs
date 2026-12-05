@@ -18,6 +18,7 @@ export async function validateSite(root = join(webRoot, "dist")) {
   for (const artifact of [...knownFiles].filter((path) =>
     path.endsWith(".html"),
   )) {
+    if (artifact === "404.html") continue;
     const html = await readFile(join(root, artifact), "utf8");
     const markdown = await readFile(
       join(root, artifact.replace(/\.html$/, ".md")),

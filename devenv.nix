@@ -26,10 +26,7 @@
     shfmt
     biome
     uv
-    # The upstream flake currently omits the system SQLite link dependency.
-    (inputs.diplodocus.packages.${pkgs.stdenv.hostPlatform.system}.default.overrideAttrs (previous: {
-      buildInputs = (previous.buildInputs or [ ]) ++ [ sqlite ];
-    }))
+    inputs.diplodocus.packages.${pkgs.stdenv.hostPlatform.system}.default
   ];
 
   env.LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [

@@ -27,15 +27,16 @@
         ]
       },
       "locked": {
-        "lastModified": 1795459422,
-        "narHash": "sha256-dinjvi9vBqePFkrYDf3spvzXVs0vADGBkh55QK3byfw=",
+        "lastModified": 1796504790,
+        "narHash": "sha256-KNXF6jITlcwCzVOWqzxeOE8MfaLdwUCtOgvAcLZ8tak=",
         "owner": "jolars",
         "repo": "diplodocus",
-        "rev": "38e397d864e756319007a36859f0c06043388b91",
+        "rev": "3767be308d222671576c73b908c32c1eaf24f12a",
         "type": "github"
       },
       "original": {
         "owner": "jolars",
+        "ref": "v0.21.0",
         "repo": "diplodocus",
         "type": "github"
       }

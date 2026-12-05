@@ -114,6 +114,8 @@ export async function finishSite(root) {
     path.endsWith(".html"),
   )) {
     const artifact = relative(root, path).replaceAll("\\", "/");
+    // Diplodocus generates the error page without a Markdown counterpart.
+    if (artifact === "404.html") continue;
     const markdownPath = path.replace(/\.html$/, ".md");
     let html = await readFile(path, "utf8");
     let markdown = await readFile(markdownPath, "utf8");

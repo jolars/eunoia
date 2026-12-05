@@ -7,11 +7,10 @@ project's authored Markdown and browser components.
 
 `docs-sources.lock.json` records the Python and Julia source revisions, package
 versions, and Julia runtime used in CI. Update a package's revision and version
-together. Site commands use `diplodocus` on `PATH`. The devenv shell supplies it
-from the revision in `devenv.lock`, and the CI and deployment workflows pin a
-release through `jolars/setup-diplodocus`. Run `devenv update diplodocus` to
-refresh the local input. Source builds also need `uv`, Python 3.11 or newer,
-and Julia.
+together. Site commands use `diplodocus` on `PATH`. To upgrade Diplodocus,
+update the tag in `devenv.yaml` and the version in the CI and deployment
+workflows, then run `devenv update diplodocus`. Source builds also need `uv`,
+Python 3.11 or newer, and Julia.
 
 ## Build from sources
 
