@@ -210,3 +210,4 @@ dist
 # Pinned documentation sources, snapshots, and generated package documentation.
 /.docs-sources/
 /.diplodocus/
+/.diplodocus.generated.yaml

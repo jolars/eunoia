@@ -111,7 +111,8 @@ export async function extractSite(
   if (widgets) run("pnpm", ["exec", "vite", "build"], webRoot);
   const cache = join(projectRoot, ".diplodocus/site");
   await mkdir(cache, { recursive: true });
-  const configPath = join(cache, "diplodocus.yaml");
+  // Diplodocus requires project content to be inside the configuration directory.
+  const configPath = join(projectRoot, ".diplodocus.generated.yaml");
   await writeFile(
     configPath,
     `${JSON.stringify(configuration(projectRoot, prepared.sources, prepared.revisions), null, 2)}\n`,
