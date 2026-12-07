@@ -1,6 +1,7 @@
 version: 2
 updates:
   - package-ecosystem: "github-actions"
+    open-pull-requests-limit: 0
     directory: "/"
     schedule:
       interval: "weekly"
@@ -9,6 +10,7 @@ updates:
         patterns:
           - "*"
   - package-ecosystem: "cargo"
+    open-pull-requests-limit: 0
     directory: "/"
     schedule:
       interval: "weekly"
@@ -19,6 +21,7 @@ updates:
         patterns:
           - "*"
   - package-ecosystem: "npm"
+    open-pull-requests-limit: 0
     directory: "/web"
     schedule:
       interval: "weekly"
@@ -31,6 +34,7 @@ updates:
         patterns:
           - "*"
   - package-ecosystem: "npm"
+    open-pull-requests-limit: 0
     directory: "/ts"
     schedule:
       interval: "weekly"
