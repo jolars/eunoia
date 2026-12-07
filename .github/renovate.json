@@ -35,7 +35,8 @@
       "matchManagers": ["cargo"],
       "matchUpdateTypes": ["minor", "patch"],
       "matchIsBreaking": false,
-      "groupName": "Cargo dependencies"
+      "groupName": "Cargo dependencies",
+      "automerge": true
     },
     {
       "matchManagers": ["npm"],
