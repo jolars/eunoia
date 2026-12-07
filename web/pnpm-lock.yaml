@@ -11,7 +11,7 @@ overrides:
   postcss-selector-parser: 7.1.6
   sharp: 0.35.5
   source-map-js: 1.2.2
-  undici: 7.30.1
+  undici: 7.30.5
   uuid: 11.1.1
 
 importers:
@@ -1241,8 +1241,8 @@ packages:
   undici-types@8.9.0:
     resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
 
-  undici@7.30.1:
-    resolution: {integrity: sha512-03KrMbjIFDWQR5RNPrSw3bd1r12JpyFQl9/yxjUbJtqkjmllqC5lFjZh6ujeuJCKr8EOQvRW872Oy/az+nLYxg==}
+  undici@7.30.5:
+    resolution: {integrity: sha512-i3Q7zyqV+qOwVSWUtILr0mXTQt0oUevFobbyCKiQ2MZKgYufbel4+RtdTcfvFt89g0kIaLkTzuYsNZNrUNnwHA==}
     engines: {node: '>=20.18.1'}
 
   unenv@2.0.0-rc.24:
@@ -1385,7 +1385,7 @@ snapshots:
       '@cspotcode/source-map-support': 0.8.1
       chalk: 5.3.0
       dotenv: 16.3.1
-      undici: 7.30.1
+      undici: 7.30.5
 
   '@cspotcode/source-map-support@0.8.1':
     dependencies:
@@ -2106,7 +2106,7 @@ snapshots:
     dependencies:
       '@cspotcode/source-map-support': 0.8.1
       sharp: 0.35.5(@types/node@26.6.11)
-      undici: 7.30.1
+      undici: 7.30.5
       workerd: 1.20261127.1
       ws: 8.21.0
       youch: 4.1.0-beta.10
@@ -2312,7 +2312,7 @@ snapshots:
 
   undici-types@8.9.0: {}
 
-  undici@7.30.1: {}
+  undici@7.30.5: {}
 
   unenv@2.0.0-rc.24:
     dependencies:
@@ -2374,7 +2374,7 @@ snapshots:
       esbuild: 0.28.2
       miniflare: 5.20261127.0-beta(@types/node@26.6.11)
       path-to-regexp: 6.3.0
-      undici: 7.30.1
+      undici: 7.30.5
       unenv: 2.0.0-rc.24
       workerd: 1.20261127.1
     optionalDependencies:
