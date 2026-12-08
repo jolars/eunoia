@@ -161,32 +161,32 @@ pub(crate) fn discover_regions<S: DiagramShape>(
         regions.insert(1 << i);
     }
 
-    // 2. From intersection points - convert adopters to masks
+    // 2. Intersection points witness both an adopter region and an overlap
+    // between the two parent shapes.
     for info in intersections {
-        let mask = adopters_to_mask(info.adopters());
-        regions.insert(mask);
+        regions.insert(adopters_to_mask(info.adopters()));
+        let (i, j) = info.parents();
+        regions.insert((1 << i) | (1 << j));
     }
 
-    // 3. From pairwise relationships
+    // 3. Discover overlaps without a boundary intersection and retain the
+    // directed containment relationships for expanding higher-order regions.
+    let mut containing_shapes = vec![0; n_sets];
     for i in 0..n_sets {
         for j in (i + 1)..n_sets {
-            let has_edge_intersection = intersections
-                .iter()
-                .any(|info| info.parents() == (i, j) || info.parents() == (j, i));
-
-            if has_edge_intersection {
-                // Shapes i and j intersect - their pairwise region exists
-                regions.insert((1 << i) | (1 << j));
-            } else if shapes[i].contains(&shapes[j]) || shapes[j].contains(&shapes[i]) {
-                // No edge intersection but one contains the other
-                regions.insert((1 << i) | (1 << j));
-            } else {
-                // Check if they have non-zero intersection area
-                // (covers case where intersection points exist but are all shared with other shapes)
-                let int_area = shapes[i].intersection_area(&shapes[j]);
-                if int_area > 1e-10 {
-                    regions.insert((1 << i) | (1 << j));
-                }
+            let i_contains_j = shapes[i].contains(&shapes[j]);
+            let j_contains_i = shapes[j].contains(&shapes[i]);
+            if i_contains_j {
+                containing_shapes[j] |= 1 << i;
+            }
+            if j_contains_i {
+                containing_shapes[i] |= 1 << j;
+            }
+            let pair = (1 << i) | (1 << j);
+            if !regions.contains(&pair)
+                && (i_contains_j || j_contains_i || shapes[i].intersection_area(&shapes[j]) > 1e-10)
+            {
+                regions.insert(pair);
             }
         }
     }
@@ -216,67 +216,42 @@ pub(crate) fn discover_regions<S: DiagramShape>(
     // the higher-order region. A k-way region exists if all pairwise sub-regions
     // exist AND at least one shape is fully contained in every other shape in
     // the group (guaranteeing a non-empty common intersection).
-    //
-    // Pre-compute directed containment: contains_mat[i][j] = shape i contains shape j
-    let mut contains_mat = vec![vec![false; n_sets]; n_sets];
-    for i in 0..n_sets {
-        for j in 0..n_sets {
-            if i != j && shapes[i].contains(&shapes[j]) {
-                contains_mat[i][j] = true;
-            }
-        }
-    }
-
-    // Build pairwise overlap adjacency from discovered regions
-    let mut pairwise_overlap = vec![vec![false; n_sets]; n_sets];
+    let mut pairwise_overlap = vec![0; n_sets];
+    let mut current_level = Vec::new();
     for &mask in &regions {
-        if (mask as RegionMask).count_ones() == 2 {
-            let indices = mask_to_indices(mask, n_sets);
-            pairwise_overlap[indices[0]][indices[1]] = true;
-            pairwise_overlap[indices[1]][indices[0]] = true;
+        if mask.count_ones() == 2 {
+            let first = mask.trailing_zeros() as usize;
+            let second = (mask ^ (1 << first)).trailing_zeros() as usize;
+            pairwise_overlap[first] |= 1 << second;
+            pairwise_overlap[second] |= 1 << first;
+            current_level.push(mask);
         }
     }
 
-    // Level-wise expansion: try to build 3-way, 4-way, etc. regions
-    // from pairs where all sub-pairs overlap and at least one circle is
-    // contained in all others.
-    let pairwise_masks: Vec<RegionMask> = regions
-        .iter()
-        .filter(|&&m| (m as RegionMask).count_ones() == 2)
-        .copied()
-        .collect();
-
-    let mut current_level = pairwise_masks;
     for _level in 3..=n_sets {
         let mut next_level = Vec::new();
         for &base_mask in &current_level {
-            let base_indices = mask_to_indices(base_mask, n_sets);
-            #[allow(clippy::needless_range_loop)]
-            for new_idx in 0..n_sets {
-                if (base_mask & (1 << new_idx)) != 0 {
-                    continue;
-                }
-                // All pairs involving new_idx must overlap
-                if !base_indices
-                    .iter()
-                    .all(|&existing| pairwise_overlap[new_idx][existing])
-                {
+            for (new_idx, &neighbors) in pairwise_overlap.iter().enumerate() {
+                // A shape only connects to other shapes, so this also
+                // excludes shapes already in the mask.
+                if base_mask & neighbors != base_mask {
                     continue;
                 }
                 let new_mask = base_mask | (1 << new_idx);
                 if regions.contains(&new_mask) {
                     continue;
                 }
-                // At least one circle must be contained in all others
-                let all_indices = mask_to_indices(new_mask, n_sets);
-                let has_contained = all_indices.iter().any(|&k| {
-                    all_indices
-                        .iter()
-                        .all(|&other| other == k || contains_mat[other][k])
-                });
-                if has_contained {
-                    regions.insert(new_mask);
-                    next_level.push(new_mask);
+                let mut members = new_mask;
+                while members != 0 {
+                    let k = members.trailing_zeros() as usize;
+                    let member = 1 << k;
+                    let others = new_mask ^ member;
+                    if others & containing_shapes[k] == others {
+                        regions.insert(new_mask);
+                        next_level.push(new_mask);
+                        break;
+                    }
+                    members ^= member;
                 }
             }
         }
@@ -352,10 +327,11 @@ pub(crate) fn to_exclusive_areas_and_gradients(
     let mut masks: Vec<_> = overlapping_areas.keys().copied().collect();
     masks.sort_by_key(|m| (m.count_ones(), *m));
 
+    let mut grad_sub = vec![0.0; n_params];
     for i in (0..masks.len()).rev() {
         let mask_i = masks[i];
         let mut area_sub = 0.0;
-        let mut grad_sub = vec![0.0; n_params];
+        grad_sub.fill(0.0);
 
         #[allow(clippy::needless_range_loop)]
         for j in (i + 1)..masks.len() {

@@ -518,6 +518,14 @@ impl Ellipse {
 
         total_area
     }
+
+    fn bounding_circles_are_disjoint(&self, other: &Self) -> bool {
+        // The optimizer fits the two axes independently, so either can
+        // determine the ellipse's maximum reach from its center.
+        let reach = self.semi_major.max(self.semi_minor);
+        let other_reach = other.semi_major.max(other.semi_minor);
+        self.center.distance(&other.center) > reach + other_reach
+    }
 }
 
 impl Area for Ellipse {
@@ -696,17 +704,7 @@ impl Closed for Ellipse {
     }
 
     fn intersects(&self, other: &Self) -> bool {
-        // Quick rejection: if centers are too far apart, they can't intersect.
-        // The farthest reach from an ellipse's center is `max(semi_major,
-        // semi_minor)` — the field names don't enforce ordering (the optimizer
-        // parameterises both axes independently in log-space, so either can
-        // be larger), so we have to take the max of the two rather than
-        // trusting `semi_major` alone.
-        let center_distance = self.center.distance(&other.center);
-        let max_reach_self = self.semi_major.max(self.semi_minor);
-        let max_reach_other = other.semi_major.max(other.semi_minor);
-
-        if center_distance > max_reach_self + max_reach_other {
+        if self.bounding_circles_are_disjoint(other) {
             return false;
         }
 
@@ -755,6 +753,10 @@ impl Closed for Ellipse {
     }
 
     fn intersection_points(&self, other: &Self) -> Vec<Point> {
+        if self.bounding_circles_are_disjoint(other) {
+            return Vec::new();
+        }
+
         // Convert both ellipses to conics
         let c1 = Conic::from_ellipse(*self);
         let c2 = Conic::from_ellipse(*other);
@@ -949,15 +951,23 @@ pub(crate) fn region_boundary_arcs_ellipse(
     arcs
 }
 
-/// Area of a region from its CCW boundary arc list, via
-/// `A = (1/2) ∮ (x dy − y dx)`. For arc on ellipse k:
+/// Integrate the area and optionally its gradient over the CCW boundary arcs.
+/// For an arc on ellipse k, `A = (1/2) ∮ (x dy − y dx)` uses:
 /// ```text
 /// (x dy − y dx) dt =
 ///     [ x_c·(b cos φ cos t − a sin φ sin t)
 ///     + y_c·(a cos φ sin t + b sin φ cos t)
 ///     + a·b ] dt
 /// ```
-pub(crate) fn area_from_boundary_arcs_ellipse(arcs: &[EllipseArc], ellipses: &[Ellipse]) -> f64 {
+///
+/// The boundary-velocity gradient uses the same integrals for the center
+/// coordinates and applies the chain rule through `a = exp(u)`, `b = exp(v)`
+/// for the log axes. Entries for ellipse k are `[x_k, y_k, u_k, v_k, φ_k]`.
+fn area_from_boundary_arcs_ellipse(
+    arcs: &[EllipseArc],
+    ellipses: &[Ellipse],
+    mut gradient: Option<&mut [f64]>,
+) -> f64 {
     let mut total = 0.0;
     for arc in arcs {
         let e = &ellipses[arc.ellipse];
@@ -978,53 +988,18 @@ pub(crate) fn area_from_boundary_arcs_ellipse(arcs: &[EllipseArc], ellipses: &[E
         //                                       + b sin φ (sin t_b − sin t_a)
         let int_y = -a * cphi * c_b_minus_c_a + b * sphi * s_b_minus_s_a;
         total += xc * int_x + yc * int_y + a * b * arc.delta_t;
+        if let Some(grad) = gradient.as_deref_mut() {
+            let sin_double_diff = (2.0 * t_b).sin() - (2.0 * t_a).sin();
+            let cos_double_diff = (2.0 * t_a).cos() - (2.0 * t_b).cos();
+            let off = arc.ellipse * 5;
+            grad[off] += int_x;
+            grad[off + 1] += int_y;
+            grad[off + 2] += a * (0.5 * b * arc.delta_t + 0.25 * b * sin_double_diff);
+            grad[off + 3] += b * (0.5 * a * arc.delta_t - 0.25 * a * sin_double_diff);
+            grad[off + 4] += 0.25 * (a * a - b * b) * cos_double_diff;
+        }
     }
     0.5 * total
-}
-
-/// Accumulate the gradient of a region's overlapping area into `grad`, where
-/// `grad` is a length-`5 · n_sets` flat vector laid out as
-/// `[x₀, y₀, u₀, v₀, φ₀, x₁, y₁, …]` with `u = ln(a)`, `v = ln(b)`. Each arc
-/// on ellipse k contributes (via boundary velocity `dA/dθ = ∮ (v·n) ds`,
-/// then chained through `a = exp(u)`, `b = exp(v)`):
-///
-/// ```text
-/// ∂/∂x_c += b cos φ (sin t_b − sin t_a) + a sin φ (cos t_b − cos t_a)
-/// ∂/∂y_c += −a cos φ (cos t_b − cos t_a) + b sin φ (sin t_b − sin t_a)
-/// ∂/∂u   += a · [(b/2) Δt + (b/4) (sin 2t_b − sin 2t_a)]
-/// ∂/∂v   += b · [(a/2) Δt − (a/4) (sin 2t_b − sin 2t_a)]
-/// ∂/∂φ   += (a² − b²)/4 · (cos 2t_a − cos 2t_b)
-/// ```
-pub(crate) fn accumulate_region_overlap_gradient_ellipse(
-    arcs: &[EllipseArc],
-    ellipses: &[Ellipse],
-    grad: &mut [f64],
-) {
-    for arc in arcs {
-        let e = &ellipses[arc.ellipse];
-        let a = e.semi_major;
-        let b = e.semi_minor;
-        let cphi = e.rotation.cos();
-        let sphi = e.rotation.sin();
-        let t_a = arc.t_start;
-        let t_b = t_a + arc.delta_t;
-        let s_a = t_a.sin();
-        let s_b = t_b.sin();
-        let c_a = t_a.cos();
-        let c_b = t_b.cos();
-        let s2_a = (2.0 * t_a).sin();
-        let s2_b = (2.0 * t_b).sin();
-        let c2_a = (2.0 * t_a).cos();
-        let c2_b = (2.0 * t_b).cos();
-        let off = arc.ellipse * 5;
-        grad[off] += b * cphi * (s_b - s_a) + a * sphi * (c_b - c_a);
-        grad[off + 1] += -a * cphi * (c_b - c_a) + b * sphi * (s_b - s_a);
-        // ∂A/∂u = ∂A/∂a · da/du = (∂A/∂a) · a
-        grad[off + 2] += a * (0.5 * b * arc.delta_t + 0.25 * b * (s2_b - s2_a));
-        // ∂A/∂v = ∂A/∂b · db/dv = (∂A/∂b) · b
-        grad[off + 3] += b * (0.5 * a * arc.delta_t - 0.25 * a * (s2_b - s2_a));
-        grad[off + 4] += 0.25 * (a * a - b * b) * (c2_a - c2_b);
-    }
 }
 
 /// Collect IPs between every pair of ellipses, with adopters computed via the
@@ -1394,8 +1369,7 @@ fn clipped_ellipse_arc_integral(
 /// `≥ 5 · n_sets + 4`, layout `[x₀, y₀, u₀, v₀, φ₀, …, x_c, y_c, u, v]`).
 ///
 /// Per inside-container sub-arc on ellipse `k` with continuous endpoints
-/// `(t_a, t_b)`, `t_b > t_a`, the boundary-velocity identity (derived in
-/// [`accumulate_region_overlap_gradient_ellipse`]) gives:
+/// `(t_a, t_b)`, `t_b > t_a`, the boundary-velocity identity gives:
 ///
 /// ```text
 /// ∂A/∂x_k += b cos φ (sin t_b − sin t_a) + a sin φ (cos t_b − cos t_a)
@@ -1642,7 +1616,7 @@ impl DiagramShape for Ellipse {
         let mut overlapping_areas: HashMap<RegionMask, f64> = HashMap::new();
         for &mask in &regions {
             let arcs = region_boundary_arcs_ellipse(mask, shapes, &intersections, n_sets);
-            overlapping_areas.insert(mask, area_from_boundary_arcs_ellipse(&arcs, shapes));
+            overlapping_areas.insert(mask, area_from_boundary_arcs_ellipse(&arcs, shapes, None));
         }
 
         to_exclusive_areas(&overlapping_areas)
@@ -1663,9 +1637,11 @@ impl DiagramShape for Ellipse {
         let mut overlapping_grads: HashMap<RegionMask, Vec<f64>> = HashMap::new();
         for &mask in &regions {
             let arcs = region_boundary_arcs_ellipse(mask, shapes, &intersections, n_sets);
-            overlapping_areas.insert(mask, area_from_boundary_arcs_ellipse(&arcs, shapes));
             let mut grad = vec![0.0; n_params];
-            accumulate_region_overlap_gradient_ellipse(&arcs, shapes, &mut grad);
+            overlapping_areas.insert(
+                mask,
+                area_from_boundary_arcs_ellipse(&arcs, shapes, Some(&mut grad)),
+            );
             overlapping_grads.insert(mask, grad);
         }
         Some(to_exclusive_areas_and_gradients(
