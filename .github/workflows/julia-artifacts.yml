@@ -48,15 +48,9 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.rust }}
-
-      # rust-toolchain.toml pins this repo to 1.88.0, so dtolnay's `targets:`
-      # adds rust-std to `stable` while the build runs under 1.88.0. Add the
-      # cross target to the pinned toolchain explicitly (inside the checkout).
-      - name: Add cross target to the pinned toolchain
-        run: rustup target add ${{ matrix.rust }}
+        run: |
+          rustup toolchain install --profile minimal --no-self-update
+          rustup target add ${{ matrix.rust }}
 
       - name: Install Zig
         # v2+ knows the post-0.14 tarball naming (`zig-<arch>-<os>-<ver>`); v1

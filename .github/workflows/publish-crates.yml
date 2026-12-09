@@ -25,7 +25,8 @@ jobs:
       - uses: rust-lang/crates-io-auth-action@v1
         id: auth
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust
+        run: rustup toolchain install --profile minimal --no-self-update
 
       - run: cargo publish -p eunoia --locked
         env:
