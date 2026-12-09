@@ -78,7 +78,7 @@ fn test_region_polygons_with_ellipses() {
     assert!(regions.len() >= 2);
 
     let areas = regions.areas();
-    for (_, &area) in areas.iter() {
+    for &area in areas.values() {
         assert!(area > 0.0, "All regions should have positive area");
     }
 }

@@ -1,10 +1,7 @@
 [resolver]
-# Hold transitive deps back to MSRV-compatible versions when the
-# lockfile is regenerated (e.g. by versionary on release PRs).
-# Without this, `cargo generate-lockfile` can pick crates whose
-# `rust-version` exceeds our MSRV (currently 1.91.1, matching the
-# rextendr/CRAN floor). Stabilized in Rust 1.84; opt-in under
-# resolver = "2".
+# Prefer transitive dependency versions compatible with the workspace
+# `rust-version` when regenerating the lockfile. Resolver "2" requires
+# opting in to this behavior.
 incompatible-rust-versions = "fallback"
 
 # getrandom 0.4 selects its WASM backend from the `wasm_js` crate feature

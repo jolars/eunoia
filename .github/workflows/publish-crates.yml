@@ -26,7 +26,7 @@ jobs:
         id: auth
 
       - name: Install Rust
-        run: rustup toolchain install --profile minimal --no-self-update
+        run: rustup toolchain install --no-self-update
 
       - run: cargo publish -p eunoia --locked
         env:

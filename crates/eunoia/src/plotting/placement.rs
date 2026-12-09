@@ -541,7 +541,7 @@ pub fn place_labels(
     // on randomized HashMap iteration.
     exteriors.sort_by(|a, b| a.key.cmp(&b.key));
     let mut interior_labels: Vec<_> = out.iter().collect();
-    interior_labels.sort_by(|(a, _), (b, _)| a.cmp(b));
+    interior_labels.sort_by_key(|(key, _)| *key);
     let interior_aabbs: Vec<InteriorAabb> = interior_labels
         .into_iter()
         .filter(|(_, p)| p.kind == PlacementKind::Interior)

@@ -306,10 +306,10 @@ fn offset_contained_children<S>(
     }
 
     for (i, &maybe_parent) in parent_of.iter().enumerate() {
-        if let Some(p) = maybe_parent {
-            if child_count[p] == 1 {
-                reposition_contained_child(shapes, p, i);
-            }
+        if let Some(p) = maybe_parent
+            && child_count[p] == 1
+        {
+            reposition_contained_child(shapes, p, i);
         }
     }
 }

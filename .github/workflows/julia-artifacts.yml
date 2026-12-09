@@ -49,7 +49,7 @@ jobs:
 
       - name: Install Rust
         run: |
-          rustup toolchain install --profile minimal --no-self-update
+          rustup toolchain install --no-self-update
           rustup target add ${{ matrix.rust }}
 
       - name: Install Zig

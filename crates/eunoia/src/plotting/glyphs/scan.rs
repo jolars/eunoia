@@ -111,8 +111,10 @@ pub(super) fn scan_intervals(piece: &RegionPiece, y: f64) -> Vec<(f64, f64)> {
     xs.sort_by(f64::total_cmp);
     // An odd crossing count can only come from a degenerate ring; drop the
     // unpaired tail rather than inventing an unbounded interval.
-    xs.chunks_exact(2)
-        .map(|pair| (pair[0], pair[1]))
+    let (pairs, _) = xs.as_chunks::<2>();
+    pairs
+        .iter()
+        .map(|&[a, b]| (a, b))
         .filter(|(a, b)| b > a)
         .collect()
 }

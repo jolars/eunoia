@@ -180,12 +180,13 @@ impl Field<'_> {
             fy += w * dy / d;
         }
 
-        if clearance < self.boundary_reach && self.boundary_reach > 0.0 {
-            if let Some((gx, gy)) = self.clearance_gradient(p) {
-                let w = BOUNDARY_WEIGHT * (self.boundary_reach - clearance) / self.boundary_reach;
-                fx += w * gx;
-                fy += w * gy;
-            }
+        if clearance < self.boundary_reach
+            && self.boundary_reach > 0.0
+            && let Some((gx, gy)) = self.clearance_gradient(p)
+        {
+            let w = BOUNDARY_WEIGHT * (self.boundary_reach - clearance) / self.boundary_reach;
+            fx += w * gx;
+            fy += w * gy;
         }
         (fx, fy)
     }

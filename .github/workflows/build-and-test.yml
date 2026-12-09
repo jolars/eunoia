@@ -23,22 +23,10 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Install Rust
-        run: |
-          rustup toolchain install --profile minimal --no-self-update
-          rustup component add rustfmt clippy
+        run: rustup toolchain install --no-self-update
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
-
-      - name: Verify cargo is on the pinned toolchain
-        # Self-announcing guard: if `rust-toolchain.toml`, env, or this
-        # workflow ever drifts, fail loudly instead of silently building
-        # on a different compiler than intended. The pinned toolchain
-        # *is* the MSRV, so a mismatch here would mask MSRV regressions.
-        shell: bash
-        run: |
-          v=$(cargo --version | grep -oE '1\.[0-9]+\.[0-9]+' | head -1)
-          [ "$v" = "1.88.0" ] || { echo "::error::cargo is on $v, expected 1.88.0"; exit 1; }
 
       - name: Build
         run: cargo build --workspace --verbose
@@ -52,6 +40,24 @@ jobs:
       - name: Check formatting
         run: cargo fmt -- --check
 
+  msrv:
+    name: MSRV
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the workspace on its minimum Rust version
+        run: |
+          msrv=$(python3 - <<'PY'
+          import tomllib
+
+          with open("Cargo.toml", "rb") as manifest:
+              print(tomllib.load(manifest)["workspace"]["package"]["rust-version"])
+          PY
+          )
+          rustup toolchain install "$msrv" --profile minimal --no-self-update
+          cargo +"$msrv" check --locked --workspace --all-targets --all-features
+
   coverage:
     name: Code Coverage
     runs-on: ubuntu-latest
@@ -61,7 +67,7 @@ jobs:
 
       - name: Install Rust
         run: |
-          rustup toolchain install --profile minimal --no-self-update
+          rustup toolchain install --no-self-update
           rustup component add llvm-tools-preview
 
       - name: Install cargo-llvm-cov
@@ -89,7 +95,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Install Rust
-        run: rustup toolchain install --profile minimal --no-self-update
+        run: rustup toolchain install --no-self-update
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
@@ -109,7 +115,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Install core Rust toolchain
-        run: rustup toolchain install --profile minimal --no-self-update
+        run: rustup toolchain install --no-self-update
 
       - uses: Swatinem/rust-cache@v2
 
@@ -162,7 +168,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Install Rust
-        run: rustup toolchain install --profile minimal --no-self-update
+        run: rustup toolchain install --no-self-update
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
@@ -172,7 +178,7 @@ jobs:
 
   versionary:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: test
+    needs: [test, msrv]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -185,7 +191,7 @@ jobs:
           token: ${{ secrets.RELEASE_TOKEN || github.token }}
 
       - name: Install Rust
-        run: rustup toolchain install --profile minimal --no-self-update
+        run: rustup toolchain install --no-self-update
 
       - id: versionary
         uses: jolars/versionary@v1

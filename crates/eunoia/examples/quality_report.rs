@@ -249,14 +249,14 @@ mod quality_report {
                 }
             }
         }
-        if let Some(shape) = &shape_filter {
-            if !SHAPES.contains(&shape.as_str()) {
-                eprintln!(
-                    "Unknown shape: {shape}; expected one of {}",
-                    SHAPES.join(", ")
-                );
-                std::process::exit(2);
-            }
+        if let Some(shape) = &shape_filter
+            && !SHAPES.contains(&shape.as_str())
+        {
+            eprintln!(
+                "Unknown shape: {shape}; expected one of {}",
+                SHAPES.join(", ")
+            );
+            std::process::exit(2);
         }
         eprintln!(
             "Running quality sweep: config={}, shape={}, {} specs × {} seeds.",

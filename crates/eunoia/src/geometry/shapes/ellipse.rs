@@ -2938,9 +2938,10 @@ mod tests {
             plus[k] += h;
             minus[k] -= h;
             let perturbed_areas = |p: &[f64]| {
-                let ellipses: Vec<_> = p
-                    .chunks_exact(5)
-                    .map(Ellipse::from_optimizer_params)
+                let (params, _) = p.as_chunks::<5>();
+                let ellipses: Vec<_> = params
+                    .iter()
+                    .map(|params| Ellipse::from_optimizer_params(params))
                     .collect();
                 Ellipse::compute_exclusive_regions(&ellipses)
             };
