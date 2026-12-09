@@ -21,7 +21,7 @@ runs:
       with:
         version: ${{ steps.versions.outputs.julia }}
     - uses: julia-actions/cache@v2
-    - uses: actions/cache@v5
+    - uses: actions/cache@v6
       with:
         path: |
           .docs-sources
