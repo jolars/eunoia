@@ -25,7 +25,7 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.88.0
+          toolchain: 1.100.1
           components: rustfmt, clippy
 
       - name: Cache Rust dependencies
@@ -64,7 +64,7 @@ jobs:
         uses: dtolnay/rust-toolchain@master
         with:
           components: llvm-tools-preview
-          toolchain: 1.88.0
+          toolchain: 1.100.1
 
       - name: Install cargo-llvm-cov
         uses: taiki-e/install-action@cargo-llvm-cov
@@ -93,7 +93,7 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.88.0
+          toolchain: 1.100.1
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
@@ -115,7 +115,7 @@ jobs:
       - name: Install core Rust toolchain
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.88.0
+          toolchain: 1.100.1
           targets: wasm32-unknown-unknown
 
       - uses: Swatinem/rust-cache@v2
@@ -171,7 +171,7 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.88.0
+          toolchain: 1.100.1
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
@@ -195,7 +195,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.88.0
+          toolchain: 1.100.1
 
       - id: versionary
         uses: jolars/versionary@v1
