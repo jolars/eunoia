@@ -7,7 +7,8 @@
     "Cargo.toml",
     "crates/*/Cargo.toml",
     "ts/package.json",
-    "web/package.json"
+    "web/package.json",
+    "web/pnpm-workspace.yaml"
   ],
   "packageRules": [
     {
@@ -26,7 +27,7 @@
     },
     {
       "matchManagers": ["npm"],
-      "matchFileNames": ["web/package.json"],
+      "matchFileNames": ["web/package.json", "web/pnpm-workspace.yaml"],
       "matchUpdateTypes": ["minor", "patch"],
       "matchIsBreaking": false,
       "groupName": "Documentation npm dependencies"
