@@ -3,7 +3,7 @@ description: Prepare pinned Python and Julia sources for Diplodocus extraction.
 runs:
   using: composite
   steps:
-    - uses: astral-sh/setup-uv@v7
+    - uses: astral-sh/setup-uv@v10.4.2
       with:
         python-version: "3.12"
     - name: Install documentation Python
