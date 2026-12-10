@@ -20,7 +20,7 @@ runs:
     - uses: julia-actions/setup-julia@v2
       with:
         version: ${{ steps.versions.outputs.julia }}
-    - uses: julia-actions/cache@v2
+    - uses: julia-actions/cache@v3
     - uses: actions/cache@v6
       with:
         path: |
