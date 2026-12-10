@@ -17,7 +17,7 @@ runs:
         const pins = JSON.parse(readFileSync('web/docs-sources.lock.json', 'utf8'));
         console.log(`julia=${pins.julia.runtime}`);
         JS
-    - uses: julia-actions/setup-julia@v2
+    - uses: julia-actions/setup-julia@v3
       with:
         version: ${{ steps.versions.outputs.julia }}
     - uses: julia-actions/cache@v3
