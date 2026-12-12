@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.10.3](https://github.com/jolars/eunoia/compare/eunoia-npm-v1.10.2...eunoia-npm-v1.10.3) (2026-12-12)
+
+### Dependencies
+
+- updated eunoia to v1.10.3
+
 ## [1.10.2](https://github.com/jolars/eunoia/compare/eunoia-npm-v1.10.1...eunoia-npm-v1.10.2) (2026-11-11)
 
 ### Bug Fixes

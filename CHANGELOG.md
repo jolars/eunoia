@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.10.3](https://github.com/jolars/eunoia/compare/v1.10.2...v1.10.3) (2026-12-12)
+
+### Performance Improvements
+
+- **geometry:** reuse overlap checks and ellipse arc integrals ([`f48a2db`](https://github.com/jolars/eunoia/commit/f48a2db9f9a751f8b82830310efd7fc2e80d39ed))
+
 ## [1.10.2](https://github.com/jolars/eunoia/compare/v1.10.1...v1.10.2) (2026-11-11)
 
 ### Bug Fixes
