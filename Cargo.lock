@@ -414,7 +414,7 @@ dependencies = [
 
 [[package]]
 name = "eunoia"
-version = "1.10.2"
+version = "1.10.3"
 dependencies = [
  "basin",
  "criterion",
@@ -433,7 +433,7 @@ dependencies = [
 
 [[package]]
 name = "eunoia-capi"
-version = "1.10.2"
+version = "1.10.3"
 dependencies = [
  "eunoia",
  "serde",
@@ -442,7 +442,7 @@ dependencies = [
 
 [[package]]
 name = "eunoia-wasm"
-version = "1.10.2"
+version = "1.10.3"
 dependencies = [
  "console_error_panic_hook",
  "eunoia",
