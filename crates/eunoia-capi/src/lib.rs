@@ -1894,6 +1894,56 @@ mod tests {
     }
 
     #[test]
+    fn negative_complement_is_reported() {
+        let euler = call(eunoia_euler, &two_set(r#", "complement": -1"#));
+        let venn = call(eunoia_venn, r#"{"names":["A","B"],"complement":-1}"#);
+        for out in [euler, venn] {
+            let response: serde_json::Value = serde_json::from_str(&out).unwrap();
+            assert_eq!(response["ok"], false);
+            let error = response["error"].as_str().unwrap();
+            assert!(
+                error.contains("Invalid value -1 for combination '<complement>'"),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn inclusive_zero_constrains_supersets_but_omission_does_not() {
+        let fit = |intersections: &str| {
+            let input = format!(
+                r#"{{"sets":[{{"combination":"A","size":5}},{{"combination":"B","size":5}},
+                    {{"combination":"C","size":5}},{{"combination":"A&C","size":1}},
+                    {{"combination":"B&C","size":1}}{intersections}],
+                    "input_type":"inclusive","shape":"ellipse","seed":1,"n_restarts":1}}"#
+            );
+            serde_json::from_str::<serde_json::Value>(&call(eunoia_euler, &input)).unwrap()
+        };
+        let zero = r#",{"combination":"A&B","size":0}"#;
+        let triple = r#",{"combination":"A&B&C","size":1}"#;
+
+        let consistent = fit(zero);
+        assert_eq!(consistent["ok"], true, "{consistent}");
+        assert_eq!(
+            consistent["metrics"]["target_areas"]["A&B"].as_f64(),
+            Some(0.0)
+        );
+
+        let contradictory = fit(&format!("{zero}{triple}"));
+        assert_eq!(contradictory["ok"], false);
+        assert_eq!(
+            contradictory["error"],
+            "failed to build spec: Invalid value -1 for combination 'A&B'"
+        );
+
+        let omitted = fit(triple);
+        assert_eq!(omitted["ok"], true, "{omitted}");
+        let targets = &omitted["metrics"]["target_areas"];
+        assert_eq!(targets["A&B&C"].as_f64(), Some(1.0));
+        assert!(targets.get("A&B").is_none());
+    }
+
+    #[test]
     fn malformed_json_is_reported() {
         let out = call(eunoia_euler, "{not json");
         let v: serde_json::Value = serde_json::from_str(&out).unwrap();

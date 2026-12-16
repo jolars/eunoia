@@ -129,7 +129,7 @@ ends that work deliberately deferred. Surfaced 2026-08-06.
 - [x] Preserve explicit zeros through inclusive conversion. Reject the example
   below because the triple intersection exceeds the A&B intersection. npm
   1.10.2 silently drops the zero and returns a fit.
-- [ ] Add regression tests across bindings for contradictory intersections,
+- [x] Add regression tests across bindings for contradictory intersections,
   valid zeros, and omitted combinations. Test negative sizes and
   complements, plus NaN and infinity where the interface can represent them.
 - [ ] Document how omissions differ from explicit zeros. Replace “full set

@@ -76,6 +76,40 @@ test("a consistent zero inclusive intersection fits", () => {
   assert.equal(layout.metrics.targetAreas["A&B"], 0);
 });
 
+test("the WASM fitting API distinguishes inclusive zeros from omitted intersections", () => {
+  const fit = (sets) => {
+    const specs = Object.entries(sets).map(
+      ([name, size]) => new wasm.DiagramSpec(name, size),
+    );
+    const result = wasm.generate_circles_as_polygons(
+      specs,
+      "inclusive",
+      16,
+      1n,
+      undefined,
+      undefined,
+      undefined,
+      1,
+      undefined,
+    );
+    try {
+      return JSON.parse(result.target_areas_json);
+    } finally {
+      result.free();
+    }
+  };
+
+  const sets = { A: 5, B: 5, C: 5, "A&C": 1, "B&C": 1 };
+  assert.equal(fit({ ...sets, "A&B": 0 })["A&B"], 0);
+  assert.throws(
+    () => fit({ ...sets, "A&B": 0, "A&B&C": 1 }),
+    /Invalid value -1 for combination 'A&B'/,
+  );
+  const omitted = fit({ ...sets, "A&B&C": 1 });
+  assert.equal(omitted["A&B&C"], 1);
+  assert.equal(Object.hasOwn(omitted, "A&B"), false);
+});
+
 test("bounded LM optimizer names preserve deprecated aliases", () => {
   const options = {
     sets: { A: 5, B: 3, "A&B": 1 },

@@ -672,6 +672,38 @@ mod tests {
     }
 
     #[test]
+    fn inclusive_zero_constrains_supersets_but_omission_does_not() {
+        let builder = DiagramSpecBuilder::new()
+            .input_type(InputType::Inclusive)
+            .set("A", 5.0)
+            .set("B", 5.0)
+            .set("C", 5.0)
+            .intersection(&["A", "C"], 1.0)
+            .intersection(&["B", "C"], 1.0);
+        let pair = Combination::new(&["A", "B"]);
+        let triple = Combination::new(&["A", "B", "C"]);
+
+        let zero = builder.clone().intersection(&["A", "B"], 0.0);
+        assert_eq!(
+            zero.clone().build().unwrap().get_exclusive(&pair),
+            Some(0.0)
+        );
+        assert_eq!(
+            zero.intersection(&["A", "B", "C"], 1.0)
+                .build()
+                .unwrap_err(),
+            DiagramError::InvalidValue {
+                combination: "A&B".to_string(),
+                value: -1.0,
+            }
+        );
+
+        let omitted = builder.intersection(&["A", "B", "C"], 1.0).build().unwrap();
+        assert_eq!(omitted.get_exclusive(&pair), None);
+        assert_eq!(omitted.get_exclusive(&triple), Some(1.0));
+    }
+
+    #[test]
     fn complement_rejects_inconsistent_inclusive_input() {
         // Inclusive input that decomposes to a negative exclusive area is
         // rejected the same way regardless of whether complement is set.
