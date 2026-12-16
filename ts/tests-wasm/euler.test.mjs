@@ -3,6 +3,39 @@ import { test } from "node:test";
 
 import * as wasm from "../../npm/eunoia_wasm.js";
 import { euler } from "../../npm/index.js";
+import { eulerTrajectory } from "../../npm/trajectory.js";
+
+test("the TypeScript fitting APIs report invalid combination sizes", () => {
+  for (const fit of [euler, eulerTrajectory]) {
+    for (const size of [-1, NaN, Infinity, -Infinity]) {
+      assert.throws(() => fit({ sets: { A: 5, B: 3, "A&B": size } }), {
+        name: "RangeError",
+        message: `Invalid value ${size} for combination "A&B"`,
+      });
+    }
+  }
+});
+
+test("the WASM fitting API reports invalid combination sizes", () => {
+  for (const [size, value] of [
+    [-1, "-1"],
+    [NaN, "NaN"],
+    [Infinity, "inf"],
+    [-Infinity, "-inf"],
+  ]) {
+    const specs = [
+      new wasm.DiagramSpec("A", 5),
+      new wasm.DiagramSpec("B", 3),
+      new wasm.DiagramSpec("A&B", size),
+    ];
+    assert.throws(
+      () => wasm.record_trajectory(specs, "inclusive", "circle", 1n),
+      (error) =>
+        error ===
+        `Failed to build spec: Invalid value ${value} for combination 'A&B'`,
+    );
+  }
+});
 
 test("bounded LM optimizer names preserve deprecated aliases", () => {
   const options = {

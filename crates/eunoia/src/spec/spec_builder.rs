@@ -173,7 +173,8 @@ impl DiagramSpecBuilder {
     ///
     /// Returns an error if:
     /// - No sets are defined
-    /// - Any value is negative
+    /// - Any set or intersection size is negative or nonfinite
+    /// - The complement is negative
     /// - An intersection references undefined sets
     ///
     /// # Examples
@@ -239,9 +240,8 @@ impl DiagramSpecBuilder {
             });
         }
 
-        // Validate that all values are non-negative
         for (combination, &value) in &combinations {
-            if value < 0.0 {
+            if !value.is_finite() || value < 0.0 {
                 return Err(DiagramError::InvalidValue {
                     combination: combination.to_string(),
                     value,
@@ -461,10 +461,23 @@ mod tests {
     }
 
     #[test]
-    fn test_builder_negative_value_error() {
-        let result = DiagramSpecBuilder::new().set("A", -5.0).build();
+    fn builder_rejects_invalid_sizes_before_conversion() {
+        for input_type in [InputType::Exclusive, InputType::Inclusive] {
+            for size in [-5.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+                let result = DiagramSpecBuilder::new()
+                    .set("A", 5.0)
+                    .set("B", 3.0)
+                    .intersection(&["A", "B"], size)
+                    .input_type(input_type)
+                    .build();
 
-        assert!(matches!(result, Err(DiagramError::InvalidValue { .. })));
+                assert!(matches!(
+                    result,
+                    Err(DiagramError::InvalidValue { combination, value })
+                        if combination == "A&B" && value.to_bits() == size.to_bits()
+                ));
+            }
+        }
     }
 
     #[test]

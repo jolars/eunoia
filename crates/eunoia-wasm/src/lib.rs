@@ -21,10 +21,10 @@
 // wasm-bindgen ABI on every call. The argument count is deliberate.
 #![allow(clippy::too_many_arguments)]
 
-use eunoia::VennDiagram;
 use eunoia::geometry::shapes::{Circle, Ellipse, Rectangle, RotatedRectangle, Square};
 use eunoia::geometry::traits::Polygonize;
 use eunoia::loss::LossType;
+use eunoia::{DiagramError, VennDiagram};
 use wasm_bindgen::prelude::*;
 
 #[cfg(target_arch = "wasm32")]
@@ -123,7 +123,14 @@ fn build_diagram_spec(
     for spec in specs {
         let input = spec.input.trim();
         let size = spec.size;
-        if input.is_empty() || size < 0.0 {
+        if !size.is_finite() || size < 0.0 {
+            let error = DiagramError::InvalidValue {
+                combination: spec.input.clone(),
+                value: size,
+            };
+            return Err(JsValue::from_str(&format!("Failed to build spec: {error}")));
+        }
+        if input.is_empty() {
             continue;
         }
         let sets: Vec<&str> = input.split('&').map(|s| s.trim()).collect();

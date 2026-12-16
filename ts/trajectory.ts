@@ -71,11 +71,16 @@ export interface Trajectory {
 export function eulerTrajectory(options: TrajectoryOptions): Trajectory {
   const { sets, inputType = "exclusive", shape = "circle", seed = 0 } = options;
 
-  const specs: wasm.DiagramSpec[] = [];
-  for (const [input, size] of Object.entries(sets)) {
-    if (!Number.isFinite(size) || size <= 0) continue;
-    specs.push(new wasm.DiagramSpec(input, size));
-  }
+  const specs = Object.entries(sets)
+    .filter(([input, size]) => {
+      if (!Number.isFinite(size) || size < 0) {
+        throw new RangeError(
+          `Invalid value ${size} for combination ${JSON.stringify(input)}`,
+        );
+      }
+      return size > 0;
+    })
+    .map(([input, size]) => new wasm.DiagramSpec(input, size));
 
   const seedArg = typeof seed === "bigint" ? seed : BigInt(seed);
   const result = wasm.record_trajectory(specs, inputType, shape, seedArg);

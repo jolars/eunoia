@@ -119,7 +119,7 @@ ends that work deliberately deferred. Surfaced 2026-08-06.
 
 ### Validate inputs consistently
 
-- [ ] Reject negative and nonfinite set and intersection sizes before filtering
+- [x] Reject negative and nonfinite set and intersection sizes before filtering
   or inclusive conversion. Check `euler()` and `eulerTrajectory()` before
   they build WASM entries, reject invalid sizes before filtering in the WASM
   and C API spec builders, and add finiteness checks to

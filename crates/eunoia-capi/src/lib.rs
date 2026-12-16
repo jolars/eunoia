@@ -78,7 +78,7 @@ use eunoia::plotting::{
     place_glyph_boxes, place_glyphs, place_labels, place_set_labels,
 };
 use eunoia::spec::{Combination, DiagramSpec, DiagramSpecBuilder, InputType};
-use eunoia::{Fitter, InitialSampler, Layout, MdsSolver, Optimizer, VennDiagram};
+use eunoia::{DiagramError, Fitter, InitialSampler, Layout, MdsSolver, Optimizer, VennDiagram};
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -541,7 +541,14 @@ fn build_spec(input: &EulerInput) -> Result<DiagramSpec, String> {
     let mut builder = DiagramSpecBuilder::new();
     for s in &input.sets {
         let combination = s.combination.trim();
-        if combination.is_empty() || s.size < 0.0 {
+        if !s.size.is_finite() || s.size < 0.0 {
+            return Err(DiagramError::InvalidValue {
+                combination: s.combination.clone(),
+                value: s.size,
+            }
+            .to_string());
+        }
+        if combination.is_empty() {
             continue;
         }
         let sets: Vec<&str> = combination.split('&').map(str::trim).collect();
@@ -1872,6 +1879,18 @@ mod tests {
         let v: serde_json::Value = serde_json::from_str(&out).unwrap();
         assert_eq!(v["ok"], false);
         assert!(v["error"].as_str().unwrap().contains("hexagon"));
+    }
+
+    #[test]
+    fn negative_combination_size_is_reported() {
+        let out = call(
+            eunoia_euler,
+            r#"{"sets":[{"combination":"A","size":5},{"combination":"B","size":3},
+                {"combination":"A&B","size":-1}],"seed":1}"#,
+        );
+        let response: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(response["ok"], false);
+        assert_eq!(response["error"], "Invalid value -1 for combination 'A&B'");
     }
 
     #[test]

@@ -884,12 +884,16 @@ function parseStringRecord(
 }
 
 function buildSpecs(sets: Record<string, number>): wasm.DiagramSpec[] {
-  const specs: wasm.DiagramSpec[] = [];
-  for (const [input, size] of Object.entries(sets)) {
-    if (!Number.isFinite(size) || size <= 0) continue;
-    specs.push(new wasm.DiagramSpec(input, size));
-  }
-  return specs;
+  return Object.entries(sets)
+    .filter(([input, size]) => {
+      if (!Number.isFinite(size) || size < 0) {
+        throw new RangeError(
+          `Invalid value ${size} for combination ${JSON.stringify(input)}`,
+        );
+      }
+      return size > 0;
+    })
+    .map(([input, size]) => new wasm.DiagramSpec(input, size));
 }
 
 // ----- wasm → plain JS converters --------------------------------------------
