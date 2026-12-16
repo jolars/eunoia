@@ -2,8 +2,24 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import * as wasm from "../../npm/eunoia_wasm.js";
-import { euler } from "../../npm/index.js";
+import { euler, venn } from "../../npm/index.js";
 import { eulerTrajectory } from "../../npm/trajectory.js";
+
+test("Euler and Venn report invalid complement values", () => {
+  const sets = { A: 5, B: 3 };
+  for (const [complement, value] of [
+    [-1, "-1"],
+    [NaN, "NaN"],
+    [Infinity, "inf"],
+    [-Infinity, "-inf"],
+  ]) {
+    const message = new RegExp(
+      `Invalid value ${value} for combination '<complement>'`,
+    );
+    assert.throws(() => euler({ sets, complement }), message);
+    assert.throws(() => venn({ n: 2, complement }), message);
+  }
+});
 
 test("the TypeScript fitting APIs report invalid combination sizes", () => {
   for (const fit of [euler, eulerTrajectory]) {

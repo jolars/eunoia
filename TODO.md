@@ -124,7 +124,7 @@ ends that work deliberately deferred. Surfaced 2026-08-06.
   they build WASM entries, reject invalid sizes before filtering in the WASM
   and C API spec builders, and add finiteness checks to
   `DiagramSpecBuilder::build()`. Report the offending combination and value.
-- [ ] Reject negative and nonfinite complements in `DiagramSpecBuilder::build()`
+- [x] Reject negative and nonfinite complements in `DiagramSpecBuilder::build()`
   and `VennDiagram::complement()`. Report the offending complement value.
 - [ ] Preserve explicit zeros through inclusive conversion. Reject the example
   below because the triple intersection exceeds the A&B intersection. npm

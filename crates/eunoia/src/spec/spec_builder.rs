@@ -144,7 +144,7 @@ impl DiagramSpecBuilder {
     /// absolute scale and pulling shapes that would spill outside the box back
     /// in.
     ///
-    /// Must be `≥ 0`. Setting `0.0` is meaningful (it asks for a tight
+    /// Must be finite and nonnegative. Setting `0.0` is meaningful (it asks for a tight
     /// container). Omitting this setter (or never calling it) preserves the
     /// classic shape-only fit path.
     ///
@@ -174,7 +174,7 @@ impl DiagramSpecBuilder {
     /// Returns an error if:
     /// - No sets are defined
     /// - Any set or intersection size is negative or nonfinite
-    /// - The complement is negative
+    /// - The complement is negative or nonfinite
     /// - An intersection references undefined sets
     ///
     /// # Examples
@@ -249,11 +249,10 @@ impl DiagramSpecBuilder {
             }
         }
 
-        // Reject negative complement. Use the sentinel `<complement>` for
-        // the offending-combination string since the all-zeros region has
-        // no `Combination` representation.
+        // The all-zeros region has no `Combination` representation, so
+        // identify it as `<complement>` in the error.
         if let Some(c) = self.complement
-            && c < 0.0
+            && (!c.is_finite() || c < 0.0)
         {
             return Err(DiagramError::InvalidValue {
                 combination: "<complement>".to_string(),
@@ -631,20 +630,22 @@ mod tests {
     }
 
     #[test]
-    fn builder_rejects_negative_complement() {
-        let result = DiagramSpecBuilder::new()
-            .set("A", 5.0)
-            .set("B", 3.0)
-            .complement(-1.0)
-            .build();
-        assert!(
-            matches!(
-                result,
-                Err(DiagramError::InvalidValue { ref combination, value })
-                    if combination == "<complement>" && value < 0.0
-            ),
-            "expected InvalidValue for negative complement, got {result:?}"
-        );
+    fn builder_rejects_invalid_complement() {
+        for complement in [-1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let result = DiagramSpecBuilder::new()
+                .set("A", 5.0)
+                .set("B", 3.0)
+                .complement(complement)
+                .build();
+            assert!(
+                matches!(
+                    result,
+                    Err(DiagramError::InvalidValue { ref combination, value })
+                        if combination == "<complement>" && value.to_bits() == complement.to_bits()
+                ),
+                "expected InvalidValue for complement {complement}, got {result:?}"
+            );
+        }
     }
 
     #[test]

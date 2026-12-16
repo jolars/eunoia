@@ -98,9 +98,9 @@ impl<S: DiagramShape + Copy + 'static> VennDiagram<S> {
     ///
     /// # Errors
     ///
-    /// Returns [`DiagramError::InvalidValue`] if `value` is negative.
+    /// Returns [`DiagramError::InvalidValue`] if `value` is negative or nonfinite.
     pub fn complement(mut self, value: f64) -> Result<Self, DiagramError> {
-        if value < 0.0 {
+        if !value.is_finite() || value < 0.0 {
             return Err(DiagramError::InvalidValue {
                 combination: "<complement>".to_string(),
                 value,
@@ -394,19 +394,21 @@ mod tests {
     }
 
     #[test]
-    fn test_complement_negative_rejected() {
-        let err = VennDiagram::<Ellipse>::new(2)
-            .unwrap()
-            .complement(-1.0)
-            .unwrap_err();
-        assert!(
-            matches!(
-                err,
-                DiagramError::InvalidValue { ref combination, value }
-                    if combination == "<complement>" && value < 0.0
-            ),
-            "expected InvalidValue, got {err:?}",
-        );
+    fn rejects_invalid_complement() {
+        for complement in [-1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let err = VennDiagram::<Ellipse>::new(2)
+                .unwrap()
+                .complement(complement)
+                .unwrap_err();
+            assert!(
+                matches!(
+                    err,
+                    DiagramError::InvalidValue { ref combination, value }
+                        if combination == "<complement>" && value.to_bits() == complement.to_bits()
+                ),
+                "expected InvalidValue for complement {complement}, got {err:?}",
+            );
+        }
     }
 
     #[test]
