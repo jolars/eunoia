@@ -164,7 +164,7 @@ A&C, B&C and A&B&C respectively, with seed 1.
 
 ### Define what a fixed seed guarantees
 
-- [ ] Qualify the summary’s promise of identical layouts across bindings. With
+- [x] Qualify the summary’s promise of identical layouts across bindings. With
   the Figure 3 inputs, ellipse A had semiaxis lengths of 2.577 and 4.077 in
   native Rust versus 3.126 and 3.360 in WebAssembly, both at version 1.10.2.
 - [ ] Record the version, target, input order, seed and fitting options for each

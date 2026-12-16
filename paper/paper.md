@@ -47,7 +47,9 @@ package](https://github.com/jolars/Eunoia.jl), a [JavaScript
 package](https://www.npmjs.com/package/@jolars/eunoia) compiled to WebAssembly,
 a C API for further bindings, and a [web app](https://eunoia.bz/app) built on
 the JavaScript package. All bindings call the same implementation and produce
-the same layout given the same specification, options, and seed.
+the same layout^[Small numerical differences across builds or execution targets
+can lead to different fitted layouts.] given the same specification, options,
+and seed.
 
 # Statement of Need
 
