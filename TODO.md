@@ -145,12 +145,12 @@ euler({ sets, inputType: "inclusive", shape: "ellipse", seed: 1 }); // Should th
 
 ### Reproduce Figure 3 and correct its interpretation
 
-- [ ] Regenerate the SVG and PDF with `paper/make-figures.mjs`. Derive the
+- [x] Regenerate the SVG and PDF with `paper/make-figures.mjs`. Derive the
   caption in `paper/paper.md` from the same run and check all four values.
-- [ ] Describe the fits the optimizer achieved. Both tested releases fit the
+- [x] Describe the fits the optimizer achieved. Both tested releases fit the
   rectangle almost exactly. A single run with a residual cannot prove that a
   shape family cannot fit the data.
-- [ ] Report near-zero errors consistently, for example as `diagError < 1e-12`.
+- [x] Report near-zero errors consistently, for example as `diagError < 1e-12`.
 
 The review used exclusive areas of 20, 14, 18, 6, 5, 4 and 2 for A, B, C, A&B,
 A&C, B&C and A&B&C respectively, with seed 1.

@@ -180,10 +180,9 @@ given specification can be fitted with circles, ellipses, squares, or
 rectangles, as illustrated in \autoref{fig:shapes}.
 
 ![A three-set specification fitted with circles, ellipses, squares, and
-rectangles. Not every shape family can represent the input exactly: the
-diagError is $1.2 \times 10^{-2}$ for circles, $1.7 \times 10^{-2}$ for squares,
-and $4.5 \times 10^{-2}$ for rectangles, compared to $2.3 \times 10^{-14}$ for
-ellipses.\label{fig:shapes}](images/shape_families.pdf)
+rectangles. The fitted layouts have a diagError of $1.19 \times 10^{-2}$ for
+circles, $7.98 \times 10^{-3}$ for squares, and below $10^{-12}$ for both
+ellipses and rectangles.\label{fig:shapes}](images/shape_families.pdf)
 
 Fitting proceeds in two phases, roughly following the approach of
 venneuler\ [@wilkinson2012], venn.js\ [@frederickson2015], and the original
