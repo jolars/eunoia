@@ -883,17 +883,22 @@ function parseStringRecord(
   }
 }
 
-function buildSpecs(sets: Record<string, number>): wasm.DiagramSpec[] {
-  return Object.entries(sets)
-    .filter(([input, size]) => {
-      if (!Number.isFinite(size) || size < 0) {
-        throw new RangeError(
-          `Invalid value ${size} for combination ${JSON.stringify(input)}`,
-        );
-      }
-      return size > 0;
-    })
-    .map(([input, size]) => new wasm.DiagramSpec(input, size));
+function buildSpecs(
+  sets: Record<string, number>,
+  inputType: InputType,
+): wasm.DiagramSpec[] {
+  const entries = Object.entries(sets).filter(([input, size]) => {
+    if (!Number.isFinite(size) || size < 0) {
+      throw new RangeError(
+        `Invalid value ${size} for combination ${JSON.stringify(input)}`,
+      );
+    }
+    return inputType === "inclusive" || size > 0;
+  });
+  if (!entries.some(([, size]) => size > 0)) {
+    return [];
+  }
+  return entries.map(([input, size]) => new wasm.DiagramSpec(input, size));
 }
 
 // ----- wasm → plain JS converters --------------------------------------------
@@ -1041,7 +1046,7 @@ export function euler(options: EulerOptions): Layout {
     throw new TypeError("euler: `sets` must be an object of name → size");
   }
 
-  const specs = buildSpecs(sets);
+  const specs = buildSpecs(sets, inputType);
   if (specs.length === 0) {
     throw new Error(
       "euler: `sets` must contain at least one entry with size > 0",

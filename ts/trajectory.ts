@@ -78,7 +78,7 @@ export function eulerTrajectory(options: TrajectoryOptions): Trajectory {
           `Invalid value ${size} for combination ${JSON.stringify(input)}`,
         );
       }
-      return size > 0;
+      return inputType === "inclusive" || size > 0;
     })
     .map(([input, size]) => new wasm.DiagramSpec(input, size));
 

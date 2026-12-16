@@ -53,6 +53,29 @@ test("the WASM fitting API reports invalid combination sizes", () => {
   }
 });
 
+test("an explicit zero inclusive intersection constrains its supersets", () => {
+  const sets = { A: 5, B: 5, C: 5, "A&C": 1, "B&C": 1, "A&B&C": 1 };
+  const options = { inputType: "inclusive", shape: "ellipse", seed: 1 };
+  for (const fit of [euler, eulerTrajectory]) {
+    assert.throws(
+      () => fit({ ...options, sets: { ...sets, "A&B": 0 } }),
+      /Invalid value -1 for combination 'A&B'/,
+    );
+  }
+  const layout = euler({ ...options, sets, restarts: 1 });
+  assert.equal(layout.metrics.targetAreas["A&B&C"], 1);
+});
+
+test("a consistent zero inclusive intersection fits", () => {
+  const layout = euler({
+    sets: { A: 5, B: 3, "A&B": 0 },
+    inputType: "inclusive",
+    seed: 1,
+    restarts: 1,
+  });
+  assert.equal(layout.metrics.targetAreas["A&B"], 0);
+});
+
 test("bounded LM optimizer names preserve deprecated aliases", () => {
   const options = {
     sets: { A: 5, B: 3, "A&B": 1 },

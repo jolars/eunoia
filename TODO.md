@@ -126,7 +126,7 @@ ends that work deliberately deferred. Surfaced 2026-08-06.
   `DiagramSpecBuilder::build()`. Report the offending combination and value.
 - [x] Reject negative and nonfinite complements in `DiagramSpecBuilder::build()`
   and `VennDiagram::complement()`. Report the offending complement value.
-- [ ] Preserve explicit zeros through inclusive conversion. Reject the example
+- [x] Preserve explicit zeros through inclusive conversion. Reject the example
   below because the triple intersection exceeds the A&B intersection. npm
   1.10.2 silently drops the zero and returns a fit.
 - [ ] Add regression tests across bindings for contradictory intersections,
