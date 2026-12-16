@@ -114,3 +114,103 @@ ends that work deliberately deferred. Surfaced 2026-08-06.
   `glyphCountsFromLayout(layout)`) so other consumers don't re-derive it.
   Core stays counts-only --- spec quantities are `f64` areas, not
   cardinalities, so the rounding policy belongs to the caller.
+
+## High priority
+
+### Validate inputs consistently
+
+- [ ] Reject negative and nonfinite sizes and complements before filtering or
+  conversion in `ts/index.ts`, `crates/eunoia-wasm/src/lib.rs` and
+  `crates/eunoia/src/spec/spec_builder.rs`. Identify the offending input in
+  the error.
+- [ ] Preserve explicit zeros through inclusive conversion. Reject the example
+  below because the triple intersection exceeds the A&B intersection. npm
+  1.10.2 silently drops the zero and returns a fit.
+- [ ] Add regression tests across bindings for contradictory intersections,
+  valid zeros, omitted combinations, negatives, NaN and infinity where
+  supported.
+- [ ] Document how omissions differ from explicit zeros. Replace “full set
+  unions” with “set totals and inclusive intersections” in the JavaScript
+  quickstart, reference and TypeScript comments.
+
+```js
+import { euler } from "@jolars/eunoia";
+
+const sets = { A: 5, B: 5, C: 5, "A&B": 0, "A&C": 1, "B&C": 1, "A&B&C": 1 };
+euler({ sets, inputType: "inclusive", shape: "ellipse", seed: 1 }); // Should throw
+```
+
+### Reproduce Figure 3 and correct its interpretation
+
+- [ ] Pin the release used for the paper in `paper/README.md`. Match the version
+  and Zenodo DOI in `paper/paper.bib` to that release.
+- [ ] Regenerate the SVG and PDF with `paper/make-figures.mjs`. Derive the
+  caption in `paper/paper.md` from the same run and check all four values.
+- [ ] Describe the fits the optimizer achieved. Both tested releases fit the
+  rectangle almost exactly. A single run with a residual cannot prove that a
+  shape family cannot fit the data.
+- [ ] Report near-zero errors consistently, for example as `diagError < 1e-12`.
+
+The review used exclusive areas of 20, 14, 18, 6, 5, 4 and 2 for A, B, C, A&B,
+A&C, B&C and A&B&C respectively, with seed 1.
+
+  | Shape     | Caption diagError | npm 1.9.0 | npm 1.10.2 | Rust 1.10.2 |
+  | --------- | ----------------: | --------: | ---------: | ----------: |
+  | Circle    |             0.012 |    0.0119 |     0.0119 |      0.0119 |
+  | Ellipse   |           2.3e-14 |  2.31e-14 |   1.53e-16 |    7.11e-14 |
+  | Square    |             0.017 |   0.00894 |    0.00798 |     0.00798 |
+  | Rectangle |             0.045 |  3.13e-15 |   5.55e-17 |    1.11e-16 |
+
+### Define what a fixed seed guarantees
+
+- [ ] Qualify the summary’s promise of identical layouts across bindings. With
+  the Figure 3 inputs, ellipse A had semiaxis lengths of 2.577 and 4.077 in
+  native Rust versus 3.126 and 3.360 in WebAssembly, both at version 1.10.2.
+- [ ] Record the version, target, input order, seed and fitting options for each
+  figure. Add `seed=1` to the Python clinical example.
+- [ ] Test cross-platform agreement using explicit tolerances for region areas
+  and diagnostics. Specify any geometry guarantees separately.
+- [ ] Archive fitted geometry when exact visual reproduction matters.
+
+## Medium priority
+
+### Correct the comparison and installation instructions
+
+- [ ] Replace “Any” in Table 1 with the Euler fitting limits. The default is 32
+  sets, configurable up to 63 on 64-bit targets. Mention the practical
+  limits of dense inputs.
+- [ ] Distinguish proportional Euler fitting from canonical Venn construction in
+  the summary and table. Venn limits are three sets for circles, squares and
+  axis-aligned rectangles, four for rotated rectangles and five for
+  ellipses.
+- [ ] Document `node --experimental-wasm-modules example.mjs` for Node 20.20.2
+  or provide a tested alternative. Run the README example in CI on the
+  minimum supported Node version.
+
+### Refine the manuscript
+
+- [ ] Explain what each clinical count represents, how the eight exclusive
+  counts were derived and how a researcher should interpret `diagError`.
+- [ ] Improve the legibility of the two counts of 1 in Figure 1. Try external
+  callouts and check the PDF at page size.
+- [ ] Explain the trade-offs behind analytic areas for fitting, polygons for
+  display and global search when local optimization stalls.
+- [ ] Move the Rust and Python code blocks and detailed placement options into
+  linked runnable documentation. Retain the research question, data, figure
+  and interpretation in the paper.
+- [ ] Clarify author contributions and verify the author metadata and AI tool
+  names and versions.
+
+## Final verification
+
+- [ ] Run `cargo test --workspace --locked` and
+  `cargo test --workspace --locked -- --ignored`. The review baseline was
+  979 and 21 passing tests respectively.
+- [ ] Rebuild WASM from the submission source and run the JavaScript and WASM
+  suites. The review baseline was 74 passing tests against published npm
+  1.10.2.
+- [ ] Rerun the clinical example in Rust and Python. Check the R, Julia and
+  browser examples, which the review did not exercise.
+- [ ] Run `task paper-figures`, `task paper-features` and `task paper-build`.
+  Inspect the rendered PDF for matching numbers, readable labels, resolved
+  references and the correct software citation.
