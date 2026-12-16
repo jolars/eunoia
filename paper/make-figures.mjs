@@ -20,7 +20,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const { euler, venn } = await import("../npm/index.js");
+const { euler, placeLabelsForRegions, venn } = await import("../npm/index.js");
 const { toSvg } = await import("../npm/svg.js");
 
 const outDir = join(dirname(fileURLToPath(import.meta.url)), "images");
@@ -101,7 +101,8 @@ function withSize(svg, widthMm, heightMm) {
 // is `labelSize * plotWmm / viewBoxWidth`; solving for LABEL_MM fixes it.
 function serialize(layout, plotWmm, extra = {}) {
   const opts = { ...svgOptions, ...extra };
-  const labelSize = (LABEL_MM * viewBox(toSvg(layout, opts)).w) / plotWmm;
+  const labelSize =
+    opts.labelSize ?? (LABEL_MM * viewBox(toSvg(layout, opts)).w) / plotWmm;
   return toSvg(layout, { ...opts, labelSize });
 }
 
@@ -176,16 +177,48 @@ function write(name, svg) {
 
 // Figure 1: the real four-set example, ellipse fit with quantities shown.
 const ellipseFit = fit(geneSets.sets, "ellipse");
+const clinicalWidth = 100;
+const clinicalLabelSize =
+  (LABEL_MM * viewBox(toSvg(ellipseFit, svgOptions)).w) / clinicalWidth;
+const clinicalCounts = ellipseFit.metrics.targetAreas;
+const countFontSize = 0.75 * clinicalLabelSize; // Same scale as toSvg's counts.
+const countSizes = Object.fromEntries(
+  Object.entries(clinicalCounts)
+    .filter(([combination]) => combination.includes("&"))
+    .map(([combination, count]) => [
+      combination,
+      {
+        // DejaVu Sans digits are about 0.64 em wide. Leave space around the ink.
+        w: countFontSize * (0.64 * String(count).length + 0.3),
+        h: 1.25 * countFontSize,
+      },
+    ]),
+);
+const countPlacements = placeLabelsForRegions({
+  regions: ellipseFit.regions,
+  sizes: countSizes,
+  strategy: { leaderGap: countFontSize * 0.2 },
+});
+const clinicalLeaderColor = "#6b7280";
+const clinicalFigure = plotFigure(
+  ellipseFit,
+  {
+    setOrder: geneSets.order,
+    showCounts: true,
+    counts: clinicalCounts,
+    formatCount: String,
+    labelSize: clinicalLabelSize,
+    placements: countPlacements,
+    labelSizes: countSizes,
+    leaderColor: clinicalLeaderColor,
+  },
+  clinicalWidth,
+);
 write(
   "euler_4set",
-  plotFigure(
-    ellipseFit,
-    {
-      setOrder: geneSets.order,
-      showCounts: true,
-      formatCount: (v) => String(Math.round(v)),
-    },
-    100,
+  clinicalFigure.replace(
+    "</svg>",
+    `<style>path[stroke="${clinicalLeaderColor}"] { stroke-width: ${clinicalLabelSize * 0.075}; }</style>\n</svg>`,
   ),
 );
 console.log(

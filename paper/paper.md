@@ -139,9 +139,9 @@ The four sets---SE, Treat, Anti-CCP, and DAS28---correspond to clinical
 variables in the rheumatoid arthritis data from @junta2009. The fitted layout is
 shown in \autoref{fig:ellipse}. Its diagError of $10^{-4}$ indicates that the
 diagram reproduces the data essentially exactly. The figure also shows Eunoia's
-automatic label placement: set labels and region quantities are positioned at
-poles of inaccessibility of the region polygons, with labels placed outside the
-diagram when they do not fit inside their regions.
+automatic label placement. Set names and quantities use interior anchors where
+they fit. In narrow overlaps, leader lines connect the quantities to their
+regions.
 
 ![A four-set Euler diagram fitted with ellipses, with region quantities shown.
 Eunoia fits it to a diagError of $10^{-4}$, an essentially exact
