@@ -119,16 +119,19 @@ ends that work deliberately deferred. Surfaced 2026-08-06.
 
 ### Validate inputs consistently
 
-- [ ] Reject negative and nonfinite sizes and complements before filtering or
-  conversion in `ts/index.ts`, `crates/eunoia-wasm/src/lib.rs` and
-  `crates/eunoia/src/spec/spec_builder.rs`. Identify the offending input in
-  the error.
+- [ ] Reject negative and nonfinite set and intersection sizes before filtering
+  or inclusive conversion. Check `euler()` and `eulerTrajectory()` before
+  they build WASM entries, reject invalid sizes before filtering in the WASM
+  and C API spec builders, and add finiteness checks to
+  `DiagramSpecBuilder::build()`. Report the offending combination and value.
+- [ ] Reject negative and nonfinite complements in `DiagramSpecBuilder::build()`
+  and `VennDiagram::complement()`. Report the offending complement value.
 - [ ] Preserve explicit zeros through inclusive conversion. Reject the example
   below because the triple intersection exceeds the A&B intersection. npm
   1.10.2 silently drops the zero and returns a fit.
 - [ ] Add regression tests across bindings for contradictory intersections,
-  valid zeros, omitted combinations, negatives, NaN and infinity where
-  supported.
+  valid zeros, and omitted combinations. Test negative sizes and
+  complements, plus NaN and infinity where the interface can represent them.
 - [ ] Document how omissions differ from explicit zeros. Replace “full set
   unions” with “set totals and inclusive intersections” in the JavaScript
   quickstart, reference and TypeScript comments.
