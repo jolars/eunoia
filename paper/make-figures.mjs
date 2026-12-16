@@ -197,7 +197,14 @@ const countSizes = Object.fromEntries(
 const countPlacements = placeLabelsForRegions({
   regions: ellipseFit.regions,
   sizes: countSizes,
-  strategy: { leaderGap: countFontSize * 0.2 },
+  strategy: {
+    leader: {
+      type: "straight",
+      placement: "nearby",
+      margin: countFontSize * 0.2,
+    },
+    leaderGap: countFontSize * 0.2,
+  },
 });
 const clinicalLeaderColor = "#6b7280";
 const clinicalFigure = plotFigure(

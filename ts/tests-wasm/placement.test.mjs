@@ -3,7 +3,11 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import * as wasm from "../../npm/eunoia_wasm.js";
-import { placeLabelsForRegions, placeSetLabels } from "../../npm/index.js";
+import {
+  euler,
+  placeLabelsForRegions,
+  placeSetLabels,
+} from "../../npm/index.js";
 
 const fixture = JSON.parse(
   readFileSync(
@@ -15,6 +19,47 @@ const fixture = JSON.parse(
   ),
 );
 const point = ([x, y]) => ({ x, y });
+
+test("nearby placement shortens both callouts in the clinical diagram", () => {
+  const { regions } = euler({
+    sets: {
+      SE: 13,
+      Treat: 28,
+      "Anti-CCP": 101,
+      DAS28: 91,
+      "SE&Treat": 1,
+      "SE&DAS28": 14,
+      "Treat&Anti-CCP": 6,
+      "SE&Anti-CCP&DAS28": 1,
+    },
+    shape: "ellipse",
+    output: "regions",
+    seed: 1,
+  });
+  const sizes = {
+    "SE&Treat": { w: 0.58, h: 0.77 },
+    "Anti-CCP&DAS28&SE": { w: 0.58, h: 0.77 },
+    "Anti-CCP&Treat": { w: 0.58, h: 0.77 },
+    "DAS28&SE": { w: 0.97, h: 0.77 },
+  };
+  const place = (placement) =>
+    placeLabelsForRegions({
+      regions,
+      sizes,
+      strategy: { leader: { type: "straight", placement } },
+    });
+  const length = ({ tether, leaderEnd }) =>
+    Math.hypot(tether.x - leaderEnd.x, tether.y - leaderEnd.y);
+  const raycast = place("raycast");
+  const nearby = place("nearby");
+  for (const key of ["SE&Treat", "Anti-CCP&DAS28&SE"]) {
+    assert.equal(nearby[key].kind, "exteriorNearby");
+    assert.ok(length(nearby[key]) < 0.65 * length(raycast[key]), key);
+  }
+  for (const key of ["Anti-CCP&Treat", "DAS28&SE"]) {
+    assert.deepEqual(nearby[key], raycast[key]);
+  }
+});
 
 test("nested set label stays inside enclosing set through TS and WASM", () => {
   const outlines = {

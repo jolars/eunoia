@@ -67,6 +67,8 @@ pub enum PlacementKind {
     /// Anchor is outside the diagram, initialized by a centroid-through-POI
     /// ray and refined to reduce traversal through foreign regions.
     ExteriorRaycast,
+    /// Label placed by [`ExteriorPolicy::Nearby`], with a straight leader.
+    ExteriorNearby,
     /// Anchor is outside the diagram, decided by the force-directed solver
     /// — emitted by [`ExteriorPolicy::ForceDirected`].
     ExteriorForceDirected,
@@ -109,6 +111,13 @@ pub enum ExteriorPolicy {
     /// diagonal ray doesn't dip back into a curving boundary. Falls back
     /// to AABB-based separation when the union is degenerate.
     Raycast { margin: Option<f64> },
+    /// Starts with the raycast placement, then searches nearby empty space
+    /// for a shorter straight leader. Distance through other regions carries
+    /// an extra penalty, so a short crossing can make sense when it saves
+    /// a much longer detour. The label box must remain clear of the diagram
+    /// and other labels. With a complement container, uses raycast placement.
+    /// `margin = None` uses the same clearance as [`Self::Raycast`].
+    Nearby { margin: Option<f64> },
     /// Iterative spring/repulsion solve. Initial positions come from the
     /// raycast geometry (so labels start in the right halfspace), then a
     /// damped relaxation balances three forces:
@@ -393,6 +402,7 @@ pub fn place_labels(
     };
     let exterior_kind = match exterior {
         ExteriorPolicy::Raycast { margin } => ExteriorPlan::Raycast { margin },
+        ExteriorPolicy::Nearby { margin } => ExteriorPlan::Nearby { margin },
         ExteriorPolicy::ForceDirected { margin, iterations } => ExteriorPlan::ForceDirected {
             margin,
             iterations: iterations.unwrap_or(DEFAULT_FORCE_DIRECTED_ITERATIONS),
@@ -436,7 +446,7 @@ pub fn place_labels(
     let mut exteriors: Vec<ExteriorEntry> = Vec::new();
 
     let raycast_margin_opt = match exterior_kind {
-        ExteriorPlan::Raycast { margin } => margin,
+        ExteriorPlan::Raycast { margin } | ExteriorPlan::Nearby { margin } => margin,
         ExteriorPlan::ForceDirected { margin, .. } => margin,
         ExteriorPlan::Matched { margin } => margin,
     };
@@ -565,9 +575,13 @@ pub fn place_labels(
     // and polygon-aware repulsion so labels avoid both other labels and
     // foreign region pieces.
     let exterior_kind_label = match exterior_kind {
-        ExteriorPlan::Raycast { .. } => {
+        ExteriorPlan::Raycast { .. } | ExteriorPlan::Nearby { .. } => {
             resolve_exterior_collisions(&mut exteriors, &interior_aabbs, 50);
-            PlacementKind::ExteriorRaycast
+            if matches!(exterior_kind, ExteriorPlan::Nearby { .. }) {
+                PlacementKind::ExteriorNearby
+            } else {
+                PlacementKind::ExteriorRaycast
+            }
         }
         ExteriorPlan::ForceDirected { iterations, .. } => {
             if let Some(bbox) = diagram_bbox {
@@ -1271,6 +1285,9 @@ const DEFAULT_FORCE_DIRECTED_ITERATIONS: usize = 200;
 #[derive(Clone, Copy)]
 enum ExteriorPlan {
     Raycast {
+        margin: Option<f64>,
+    },
+    Nearby {
         margin: Option<f64>,
     },
     ForceDirected {

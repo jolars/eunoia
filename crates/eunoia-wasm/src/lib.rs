@@ -2858,6 +2858,9 @@ pub fn place_region_labels(
                 None | Some("Raycast") => ExteriorPolicy::Raycast {
                     margin: leader_in.margin,
                 },
+                Some("Nearby") => ExteriorPolicy::Nearby {
+                    margin: leader_in.margin,
+                },
                 Some("ForceDirected") => ExteriorPolicy::ForceDirected {
                     margin: leader_in.margin,
                     iterations: leader_in.iterations,
@@ -2867,7 +2870,7 @@ pub fn place_region_labels(
                 },
                 Some(other) => {
                     return Err(JsValue::from_str(&format!(
-                        "invalid strategy.leader.placement '{other}' (expected 'Raycast', 'ForceDirected', or 'Matched')"
+                        "invalid strategy.leader.placement '{other}' (expected 'Raycast', 'Nearby', 'ForceDirected', or 'Matched')"
                     )));
                 }
             };
@@ -2933,6 +2936,7 @@ pub fn place_region_labels(
         let kind_str = match p.kind {
             PlacementKind::Interior => "Interior",
             PlacementKind::ExteriorRaycast => "ExteriorRaycast",
+            PlacementKind::ExteriorNearby => "ExteriorNearby",
             PlacementKind::ExteriorForceDirected => "ExteriorForceDirected",
             PlacementKind::ExteriorElbow => "ExteriorElbow",
             PlacementKind::ExteriorMatched => "ExteriorMatched",

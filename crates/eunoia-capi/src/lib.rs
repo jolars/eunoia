@@ -966,6 +966,9 @@ fn strategy_from_input(strategy: Option<StrategyIn>) -> Result<PlacementStrategy
                 None | Some("raycast") => ExteriorPolicy::Raycast {
                     margin: leader_in.margin,
                 },
+                Some("nearby") => ExteriorPolicy::Nearby {
+                    margin: leader_in.margin,
+                },
                 Some("force_directed") => ExteriorPolicy::ForceDirected {
                     margin: leader_in.margin,
                     iterations: leader_in.iterations,
@@ -975,7 +978,7 @@ fn strategy_from_input(strategy: Option<StrategyIn>) -> Result<PlacementStrategy
                 },
                 Some(other) => {
                     return Err(format!(
-                        "invalid placement '{other}' (want raycast|force_directed|matched)"
+                        "invalid placement '{other}' (want raycast|nearby|force_directed|matched)"
                     ));
                 }
             };
@@ -1051,6 +1054,7 @@ fn place_labels_impl(input: PlaceLabelsInput) -> Result<PlaceLabelsOut, String> 
             let kind = match p.kind {
                 PlacementKind::Interior => "interior",
                 PlacementKind::ExteriorRaycast => "exterior_raycast",
+                PlacementKind::ExteriorNearby => "exterior_nearby",
                 PlacementKind::ExteriorForceDirected => "exterior_force_directed",
                 PlacementKind::ExteriorElbow => "exterior_elbow",
                 PlacementKind::ExteriorMatched => "exterior_matched",
@@ -2203,6 +2207,16 @@ mod tests {
             "elbow leader should carry waypoints, got {:?}",
             v["placements"]["A"]
         );
+    }
+
+    #[test]
+    fn place_labels_nearby_round_trips() {
+        let sizes = serde_json::json!({ "A": [10.0, 10.0] });
+        let strategy = serde_json::json!({ "leader": { "placement": "nearby" } });
+        let out = call(eunoia_place_labels, &place_input(sizes, Some(strategy)));
+        let response: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(response["ok"], true);
+        assert_eq!(response["placements"]["A"]["kind"], "exterior_nearby");
     }
 
     #[test]

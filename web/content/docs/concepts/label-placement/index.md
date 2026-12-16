@@ -19,6 +19,7 @@ tells the renderer which branch fired:
 
 - `interior`: the box fits; anchor sits at the region's POI.
 - `exteriorRaycast`: initialized by the ray from the diagram centroid through the region's POI, then refined to reduce traversal through foreign regions.
+- `exteriorNearby`: starts from raycast, then searches for a shorter leader to a clear space near the source region.
 - `exteriorForceDirected`: initialized from the raycast position, then iteratively settled against label-vs-label collisions and foreign-region polygon repulsion.
 - `exteriorMatched`: placed on a ring that hugs the diagram silhouette, at its own outward angle, with angles spread in proportion to each label's width and a final 2-opt uncrossing pass, so the straight leaders are provably non-crossing and stay close to the diagram.
 
@@ -41,7 +42,7 @@ padding the caller adds (see the gotchas below) is preserved as the visible gap
 between the leader tip and the text.
 
 Raycast and force-directed placement push exterior anchors tangentially when
-their leaders cross an interior label box. After placement, all three straight
+their leaders cross an interior label box. After placement, all straight
 strategies test alternative exit directions to reduce the rendered leader's
 distance through other exclusive regions, including regions without labels. The
 refinement prefers less traversal, then shorter leaders. It preserves label
@@ -159,13 +160,14 @@ for (i in 1:8) {
 
 The leader strategy ties the **edge type** to the **placement algorithm** that
 suits it. The edge type is `straight`
-(`leader: { type: 'straight', placement: 'raycast' | 'forceDirected' | 'matched' }`)
+(`leader: { type: 'straight', placement: 'raycast' | 'nearby' | 'forceDirected' | 'matched' }`)
 or d3-style `elbow` (orthogonal leaders with a column-based placement of their
 own); omit `leader` entirely for the default, straight leaders placed by
 raycasting. For straight leaders the placement chooses how exterior labels are
 positioned:
 
 - **`raycast` placement** *(default)*: starts with a deterministic ray from the diagram centroid through the region's POI; anchor lands outside the union polygon of the fitted shapes (or container, if you set one), padded by `margin`. Clearance is checked per-vertex with the label's full footprint, so width and height are honored even on diagonal rays. It is cheap and predictable.
+- **`nearby` placement**: searches for clear spaces around an overlap after raycast placement. It prefers shorter leaders and penalizes their distance through other regions. This can trade a short crossing for a much shorter leader. The full label box, including its `margin`, must fit in the gap. A diagram with a complement container uses raycast placement.
 - **`forceDirected` placement**: warm-starts from the raycast positions, then iterates a soft spring (back to home) plus three repulsions: label-vs-label, label-vs-union-polygon containment along the raycast direction, and label-vs-foreign-region polygon repulsion. Default cap is 200 outer iterations.
 - **`matched` placement**: boundary-labeling. Each label sits on a ring that *hugs the diagram silhouette*, at its own outward (POI) angle; the angles are then *spread proportionally* to each label's width so neighbouring boxes don't overlap, and a final 2-opt pass uncrosses any crossing leaders. The uncrossing makes the leaders provably non-crossing, and the silhouette ring plus proportional spreading keeps the labels close to the diagram— directly targeting the two raycast failure modes (leaders that cross, labels that wander far). The ring grows only when a diagram genuinely has too many labels to seat without overlap.
 

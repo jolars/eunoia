@@ -62,6 +62,11 @@ pub(super) fn refine_straight_leaders(
         }
         _ => None,
     };
+    let search_nearby = !union.is_empty()
+        && matches!(
+            strategy.leader,
+            LeaderStrategy::Straight(ExteriorPolicy::Nearby { .. })
+        );
     let angle = |p: &Point| (p.y() - bbox.center().y()).atan2(p.x() - bbox.center().x());
     let mut order: Vec<_> = (0..entries.len()).collect();
     order.sort_by(|&a, &b| angle(&entries[a].anchor).total_cmp(&angle(&entries[b].anchor)));
@@ -74,98 +79,27 @@ pub(super) fn refine_straight_leaders(
         .map(|e| straight_leader(e, &e.anchor, &regions.get(&e.combo).unwrap()[..], strategy))
         .collect();
 
-    // Each accepted move decreases this label's foreign traversal. Later labels
-    // see the committed geometry, so no subsequent collision sweep can undo it.
+    // Later labels see the placements already accepted by this pass.
     for i in 0..entries.len() {
         let entry = &entries[i];
         let pieces = &regions.get(&entry.combo).unwrap()[..];
         let original = leaders[i];
         let original_cost = foreign_length(original, &entry.combo, &obstacles, epsilon);
-        if original_cost <= epsilon {
-            continue;
-        }
         let old_angle = (entry.anchor.y() - entry.poi.y()).atan2(entry.anchor.x() - entry.poi.x());
-        let mut directions = vec![
-            (
-                entry.anchor.x() - entry.poi.x(),
-                entry.anchor.y() - entry.poi.y(),
-            ),
-            principal_axis_direction(pieces),
-        ];
-        let axis = directions[1];
-        directions.push((-axis.0, -axis.1));
-        // Vertex bearings include narrow exits where several region boundaries
-        // meet; a uniform angular grid alone can miss these entirely.
-        for piece in pieces {
-            directions.extend(
-                piece
-                    .outer
-                    .vertices()
-                    .iter()
-                    .map(|p| (p.x() - entry.poi.x(), p.y() - entry.poi.y())),
-            );
-        }
-        directions.extend((0..64).map(|k| {
-            let a = TAU * k as f64 / 64.0;
-            (a.cos(), a.sin())
-        }));
-        let mut directions: Vec<_> = directions
-            .into_iter()
-            .filter_map(|(x, y)| {
-                let length = x.hypot(y);
-                (length > 0.0 && length.is_finite()).then(|| (x / length, y / length))
-            })
-            .collect();
-        directions.sort_by(|a, b| a.1.atan2(a.0).total_cmp(&b.1.atan2(b.0)));
-        directions.dedup_by(|a, b| (a.0 - b.0).hypot(a.1 - b.1) < 1e-12);
-
         let margin = matched_margin.unwrap_or(entry.margin).max(0.0);
         let mut best_anchor = entry.anchor;
         let mut best_leader = original;
         let mut best_score = (original_cost, distance(original.0, original.1), 0.0);
-        for dir in directions {
-            // The silhouette is usually tighter. Keeping the AABB candidate
-            // also permits a safe fallback when polygon discretization leaves
-            // its expanded label box too close to an edge.
-            let anchors = [
-                raycast_anchor_union(&entry.poi, entry.w, entry.h, union, margin, dir),
-                Some(raycast_anchor(
-                    &entry.poi, entry.w, entry.h, bbox, margin, dir,
-                )),
-            ];
-            for anchor in anchors.into_iter().flatten() {
-                if !anchor.x().is_finite() || !anchor.y().is_finite() {
-                    continue;
-                }
-                let leader = straight_leader(entry, &anchor, pieces, strategy);
-                let cost = foreign_length(leader, &entry.combo, &obstacles, epsilon);
-                let deviation = ((dir.1.atan2(dir.0) - old_angle + TAU / 2.0).rem_euclid(TAU)
-                    - TAU / 2.0)
-                    .abs();
-                let score = (cost, distance(leader.0, leader.1), deviation);
-                if cost >= original_cost - epsilon || !better(score, best_score, epsilon) {
-                    continue;
-                }
-                if matched_margin.is_some() && order.len() > 2 {
-                    let pos = order.iter().position(|&idx| idx == i).unwrap();
-                    let prev = angle(&entries[order[(pos + order.len() - 1) % order.len()]].anchor);
-                    let next = angle(&entries[order[(pos + 1) % order.len()]].anchor);
-                    if (angle(&anchor) - prev).rem_euclid(TAU) > (next - prev).rem_euclid(TAU) {
-                        continue;
-                    }
-                }
-                let label = label_box(&anchor, entry.w, entry.h);
-                let padded = label_box(&anchor, entry.w + 2.0 * margin, entry.h + 2.0 * margin);
-                if obstacles
+        let clear = |anchor: &Point, leader: (Point, Point)| {
+            let label = label_box(anchor, entry.w, entry.h);
+            let padded = label_box(anchor, entry.w + 2.0 * margin, entry.h + 2.0 * margin);
+            !obstacles
+                .iter()
+                .any(|o| box_hits_piece(&padded, o, epsilon))
+                && !interior_boxes
                     .iter()
-                    .any(|o| box_hits_piece(&padded, o, epsilon))
-                    || interior_boxes
-                        .iter()
-                        .any(|b| boxes_overlap(&label, b, epsilon) || leader_hits_box(leader, b))
-                {
-                    continue;
-                }
-                if (0..entries.len()).filter(|&j| j != i).any(|j| {
+                    .any(|b| boxes_overlap(&label, b, epsilon) || leader_hits_box(leader, b))
+                && !(0..entries.len()).filter(|&j| j != i).any(|j| {
                     boxes_overlap(&label, &boxes[j], epsilon)
                         || leader_hits_box(leader, &boxes[j])
                         || leader_hits_box(leaders[j], &label)
@@ -180,12 +114,119 @@ pub(super) fn refine_straight_leaders(
                             &leaders[j].0,
                             &leaders[j].1,
                         ))
-                }) {
-                    continue;
+                })
+        };
+        if original_cost > epsilon {
+            let mut directions = vec![
+                (
+                    entry.anchor.x() - entry.poi.x(),
+                    entry.anchor.y() - entry.poi.y(),
+                ),
+                principal_axis_direction(pieces),
+            ];
+            let axis = directions[1];
+            directions.push((-axis.0, -axis.1));
+            // Vertex bearings include narrow exits where several region boundaries
+            // meet; a uniform angular grid alone can miss these entirely.
+            for piece in pieces {
+                directions.extend(
+                    piece
+                        .outer
+                        .vertices()
+                        .iter()
+                        .map(|p| (p.x() - entry.poi.x(), p.y() - entry.poi.y())),
+                );
+            }
+            directions.extend((0..64).map(|k| {
+                let a = TAU * k as f64 / 64.0;
+                (a.cos(), a.sin())
+            }));
+            let mut directions: Vec<_> = directions
+                .into_iter()
+                .filter_map(|(x, y)| {
+                    let length = x.hypot(y);
+                    (length > 0.0 && length.is_finite()).then(|| (x / length, y / length))
+                })
+                .collect();
+            directions.sort_by(|a, b| a.1.atan2(a.0).total_cmp(&b.1.atan2(b.0)));
+            directions.dedup_by(|a, b| (a.0 - b.0).hypot(a.1 - b.1) < 1e-12);
+
+            for dir in directions {
+                // The silhouette is usually tighter. Keeping the AABB candidate
+                // also permits a safe fallback when polygon discretization leaves
+                // its expanded label box too close to an edge.
+                let anchors = [
+                    raycast_anchor_union(&entry.poi, entry.w, entry.h, union, margin, dir),
+                    Some(raycast_anchor(
+                        &entry.poi, entry.w, entry.h, bbox, margin, dir,
+                    )),
+                ];
+                for anchor in anchors.into_iter().flatten() {
+                    if !anchor.x().is_finite() || !anchor.y().is_finite() {
+                        continue;
+                    }
+                    let leader = straight_leader(entry, &anchor, pieces, strategy);
+                    let cost = foreign_length(leader, &entry.combo, &obstacles, epsilon);
+                    let deviation = ((dir.1.atan2(dir.0) - old_angle + TAU / 2.0).rem_euclid(TAU)
+                        - TAU / 2.0)
+                        .abs();
+                    let score = (cost, distance(leader.0, leader.1), deviation);
+                    if cost >= original_cost - epsilon || !better(score, best_score, epsilon) {
+                        continue;
+                    }
+                    if matched_margin.is_some() && order.len() > 2 {
+                        let pos = order.iter().position(|&idx| idx == i).unwrap();
+                        let prev =
+                            angle(&entries[order[(pos + order.len() - 1) % order.len()]].anchor);
+                        let next = angle(&entries[order[(pos + 1) % order.len()]].anchor);
+                        if (angle(&anchor) - prev).rem_euclid(TAU) > (next - prev).rem_euclid(TAU) {
+                            continue;
+                        }
+                    }
+                    if !clear(&anchor, leader) {
+                        continue;
+                    }
+                    best_anchor = anchor;
+                    best_leader = leader;
+                    best_score = score;
                 }
-                best_anchor = anchor;
-                best_leader = leader;
-                best_score = score;
+            }
+        }
+        if search_nearby {
+            // Sample rings around the source, including gaps that an outward
+            // ray cast to the far side of the silhouette would skip. Limit
+            // the search to shorter placements and charge four extra units
+            // of cost per unit of leader drawn through other regions.
+            const RADIAL_STEPS: u32 = 24;
+            const DIRECTIONS: u32 = 64;
+            const TRAVERSAL_PENALTY: f64 = 4.0;
+            let reach = distance(entry.poi, best_anchor);
+            let step = (0.5 * entry.w.min(entry.h)).max(reach / f64::from(RADIAL_STEPS));
+            let mut best_nearby_cost = best_score.1 + TRAVERSAL_PENALTY * best_score.0;
+            let directions: Vec<_> = (0..DIRECTIONS)
+                .map(|k| (old_angle + TAU * f64::from(k) / f64::from(DIRECTIONS)).sin_cos())
+                .collect();
+            for ring in 1..=RADIAL_STEPS {
+                let radius = f64::from(ring) * step;
+                if radius >= reach {
+                    break;
+                }
+                for &(dy, dx) in &directions {
+                    let anchor =
+                        Point::new(entry.poi.x() + radius * dx, entry.poi.y() + radius * dy);
+                    let leader = straight_leader(entry, &anchor, pieces, strategy);
+                    let length = distance(leader.0, leader.1);
+                    if length >= best_score.1 - epsilon || !clear(&anchor, leader) {
+                        continue;
+                    }
+                    let traversal = foreign_length(leader, &entry.combo, &obstacles, epsilon);
+                    let cost = length + TRAVERSAL_PENALTY * traversal;
+                    if cost < best_nearby_cost - epsilon {
+                        best_anchor = anchor;
+                        best_leader = leader;
+                        best_nearby_cost = cost;
+                    }
+                }
             }
         }
         boxes[i] = label_box(&best_anchor, entry.w, entry.h);
