@@ -10,6 +10,7 @@ The two narrow pairwise regions use Matplotlib callouts to keep names legible.
 from __future__ import annotations
 
 import argparse
+import subprocess
 import warnings
 from dataclasses import replace
 from pathlib import Path
@@ -128,7 +129,6 @@ def main() -> None:
             ax.set_title(title, fontsize=LABEL_MM * POINTS_PER_MM, fontweight="bold")
 
         args.output_dir.mkdir(parents=True, exist_ok=True)
-        # Preserve the canvas dimensions so LaTeX keeps the physical font sizes.
         for extension, metadata in (
             ("svg", {"Date": None}),
             ("pdf", {"CreationDate": None, "ModDate": None}),
@@ -141,6 +141,8 @@ def main() -> None:
                     "\n".join(line.rstrip() for line in path.read_text().splitlines())
                     + "\n"
                 )
+            else:
+                subprocess.run(["pdfcrop", "--quiet", path, path], check=True)
             print(f"wrote {path}")
         plt.close(fig)
 

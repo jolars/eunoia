@@ -2,7 +2,7 @@
 //
 // Usage: node paper/make-figures.mjs   (from the repository root, after
 // `task build-wasm`). Writes SVGs to paper/images/ and converts them to PDF
-// with inkscape (text converted to paths).
+// with Inkscape (text converted to paths), then crops the PDFs with pdfcrop.
 // Pass figure names, such as euler_4set, to regenerate only those files.
 // The annotation figure is generated separately by paper/make-features.py.
 //
@@ -126,35 +126,33 @@ function nest(svg, x, y, w, h) {
 // font, is identical in every cell. The grid is given a physical size of
 // `cols * CELL_MM` wide, so labels render at LABEL_MM just like standalone
 // plots. `cell` is the cell width in grid units; mm-per-unit ties them together.
-function grid(cells, cols, { cell = 100, band = 12 } = {}) {
+function grid(cells, cols, { cell = 100, band = 8 } = {}) {
   const perMm = cell / CELL_MM; // grid units per mm
-  const aspects = cells.map((c) => {
-    const { w, h } = viewBox(c.svg);
-    return h / w;
-  });
-  const cellH = cell * Math.max(...aspects);
-  const rowH = cellH + band;
   const captionFont = LABEL_MM * perMm;
-  const rows = Math.ceil(cells.length / cols);
-  const body = cells
-    .map(({ svg, label }, i) => {
-      const x = (i % cols) * cell;
-      const y = Math.floor(i / cols) * rowH;
-      const h = cell * aspects[i];
+  const body = [];
+  let vbH = 0;
+  for (let start = 0; start < cells.length; start += cols) {
+    const row = cells.slice(start, start + cols);
+    const heights = row.map(({ svg }) => {
+      const { w, h } = viewBox(svg);
+      return (cell * h) / w;
+    });
+    for (const [col, { svg, label }] of row.entries()) {
+      const x = col * cell;
       // Title band sits above the plot; the plot is nested below it.
       const caption = label
-        ? `<text x="${x + cell / 2}" y="${y + band * 0.7}" ` +
+        ? `<text x="${x + cell / 2}" y="${vbH + band * 0.7}" ` +
           `text-anchor="middle" font-family="DejaVu Sans, sans-serif" ` +
           `font-weight="bold" font-size="${captionFont}">${label}</text>`
         : "";
-      return caption + nest(svg, x, y + band, cell, h);
-    })
-    .join("\n");
+      body.push(caption + nest(svg, x, vbH + band, cell, heights[col]));
+    }
+    vbH += band + Math.max(...heights);
+  }
   const vbW = cols * cell;
-  const vbH = rows * rowH;
   return withSize(
     `<svg xmlns="http://www.w3.org/2000/svg" ` +
-      `viewBox="0 0 ${vbW} ${vbH}">\n${body}\n</svg>`,
+      `viewBox="0 0 ${vbW} ${vbH}">\n${body.join("\n")}\n</svg>`,
     vbW / perMm,
     vbH / perMm,
   );
@@ -163,14 +161,16 @@ function grid(cells, cols, { cell = 100, band = 12 } = {}) {
 function write(name, svg) {
   if (requestedFigures.size > 0 && !requestedFigures.has(name)) return;
   const svgPath = join(outDir, `${name}.svg`);
+  const pdfPath = join(outDir, `${name}.pdf`);
   writeFileSync(svgPath, svg);
   execFileSync("inkscape", [
     svgPath,
     "--export-type=pdf",
     "--export-text-to-path",
     "-o",
-    join(outDir, `${name}.pdf`),
+    pdfPath,
   ]);
+  execFileSync("pdfcrop", ["--quiet", pdfPath, pdfPath]);
   console.log(`wrote ${name}.svg + ${name}.pdf`);
 }
 
