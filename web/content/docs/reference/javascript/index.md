@@ -21,7 +21,7 @@ const layout = euler({ sets: { A: 5, B: 3, "A&B": 1.5 } });
 | Option            | Type                                                              | Default        | Meaning                                                             |
 | ----------------- | ---------------------------------------------------------------- | -------------- | ------------------------------------------------------------------ |
 | `sets`            | `Record<string, number>`                                         | *(required)*   | Sizes keyed by combination expression (`"A"`, `"A&B"`, …).         |
-| `inputType`       | `"exclusive" \| "inclusive"`                                     | `"exclusive"`  | Whether values are exclusive pieces or full set unions.            |
+| `inputType`       | `"exclusive" \| "inclusive"`                                     | `"exclusive"`  | Exclusive region sizes, or set totals and inclusive intersections. |
 | `shape`           | `"circle" \| "ellipse" \| "square" \| "rectangle" \| "rotatedRectangle"` | `"circle"`     | Shape family to fit with.                                          |
 | `output`          | `"shapes" \| "polygons" \| "regions"`                           | `"shapes"`     | What the `Layout` carries (see [Layout](#the-layout-object)).      |
 | `seed`            | `number \| bigint`                                               | —              | RNG seed for reproducible fits.                                    |
@@ -31,6 +31,12 @@ const layout = euler({ sets: { A: 5, B: 3, "A&B": 1.5 } });
 | `restarts`        | `number`                                                        | `10`           | Random restarts of the two-phase fit; lowest loss is kept.        |
 | `polygonVertices` | `number`                                                        | `256`          | Vertices per polygon outline (`"polygons"`/`"regions"`).           |
 | `complement`      | `number`                                                        | —              | Items outside every set; fits a bounding container. See [Complement](../../concepts/complement/index.md). |
+
+In exclusive mode, an omitted intersection has a target of zero. In inclusive
+mode, omitting `A&B` leaves its inclusive total unspecified. A supplied `A&B&C`
+still contributes to the overlap between `A` and `B`. An explicit `A&B: 0`
+constrains the total overlap to zero, so a positive `A&B&C` is inconsistent and
+Eunoia rejects it.
 
 `Optimizer` is one of `"cmaEsBoundedLm"`, `"cmaEsLm"`, `"cmaEs"`,
 `"levenbergMarquardt"`, `"boundedLevenbergMarquardt"`, `"lbfgs"`, or `"nelderMead"`.

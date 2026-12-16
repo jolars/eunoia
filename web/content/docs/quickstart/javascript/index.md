@@ -67,7 +67,12 @@ const layout = euler({
 `sets` is keyed by **combination expression**: a single set (`"A"`) or sets
 joined with `&` (`"A&B"`). By default the values are *exclusive* sizes (the part
 of `A` outside `B` is `5`, the overlap is `1.5`). Pass `inputType: "inclusive"`
-if your numbers are full set unions instead and eunoia will decompose them.
+if your numbers are set totals and inclusive intersections. For example, an
+inclusive `A&B` includes items that also belong to `C`.
+
+If you omit `A&B` in inclusive mode, Eunoia can still count a supplied `A&B&C`
+in that overlap. If you set `A&B` to `0`, Eunoia rejects a positive `A&B&C`
+because every item in all three sets also belongs to both `A` and `B`.
 
 With no other options you get circles back:
 

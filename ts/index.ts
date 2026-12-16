@@ -278,7 +278,12 @@ export type Layout = (
 export interface EulerOptions {
   /** Set sizes keyed by combination expression (e.g. `{ A: 5, "A&B": 1 }`). */
   sets: Record<string, number>;
-  /** Whether `sets` values are exclusive subset sizes or full set unions. Default `"exclusive"`. */
+  /**
+   * Whether `sets` values are exclusive region sizes or set totals and
+   * inclusive intersections. In inclusive mode, an omitted intersection
+   * leaves its total unspecified, and an explicit zero requires it to be empty.
+   * Default `"exclusive"`.
+   */
   inputType?: InputType;
   /** Shape primitive to fit. Default `"circle"`. */
   shape?: ShapeType;

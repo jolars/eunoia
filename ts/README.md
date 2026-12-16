@@ -48,7 +48,9 @@ const v = venn({ n: 3, output: "regions" });
 
 `sets` is keyed by **combination expression** — a single set (`"A"`) or sets
 joined with `&` (`"A&B"`). Values are *exclusive* sizes by default; pass
-`inputType: "inclusive"` if your numbers are full set unions instead.
+`inputType: "inclusive"` for set totals and inclusive intersections. A supplied
+`"A&B&C"` contributes to the inclusive `"A&B"` total even if you omit `"A&B"`.
+If you explicitly set `"A&B"` to zero, a positive `"A&B&C"` is invalid.
 
 The `output` option decides the result shape: `"shapes"` returns primitive
 parameters (circles / ellipses / squares / rectangles), `"polygons"` adds one

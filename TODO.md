@@ -132,7 +132,7 @@ ends that work deliberately deferred. Surfaced 2026-08-06.
 - [x] Add regression tests across bindings for contradictory intersections,
   valid zeros, and omitted combinations. Test negative sizes and
   complements, plus NaN and infinity where the interface can represent them.
-- [ ] Document how omissions differ from explicit zeros. Replace “full set
+- [x] Document how omissions differ from explicit zeros. Replace “full set
   unions” with “set totals and inclusive intersections” in the JavaScript
   quickstart, reference and TypeScript comments.
 
@@ -145,8 +145,6 @@ euler({ sets, inputType: "inclusive", shape: "ellipse", seed: 1 }); // Should th
 
 ### Reproduce Figure 3 and correct its interpretation
 
-- [ ] Pin the release used for the paper in `paper/README.md`. Match the version
-  and Zenodo DOI in `paper/paper.bib` to that release.
 - [ ] Regenerate the SVG and PDF with `paper/make-figures.mjs`. Derive the
   caption in `paper/paper.md` from the same run and check all four values.
 - [ ] Describe the fits the optimizer achieved. Both tested releases fit the
