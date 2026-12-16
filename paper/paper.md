@@ -34,7 +34,7 @@ bibliography: paper.bib
 
 # Summary
 
-Eunoia is a [Rust library](https://github.com/jolars/eunoia)\ [@eunoia2026] for
+Eunoia is a [Rust library](https://github.com/jolars/eunoia) for
 area-proportional Euler and Venn diagrams. Given the sizes of a collection of
 sets and their intersections, it fits a diagram of circles, ellipses, squares,
 or rectangles whose overlapping areas match those quantities as closely as
@@ -88,15 +88,15 @@ diagram fitters: venneuler\ [@wilkinson2012], eulerAPE\ [@micallef2014],
 venn.js\ [@frederickson2015], matplotlib-venn\ [@tretyakov2024],
 nVenn\ [@perezsilva2018], Edeap\ [@wybrow2021], and eulerr\ [@larsson2018].
 
-  | Package                 | Algorithm                | Shapes                                 | Sets  | Language                                  |
-  | ----------------------  | ----------------------   | ---------------------                  | :---: | -------------------                       |
-  | `venneuler`             | Stress minimization      | Circles                                |  Any  | `Java`, `R`                               |
-  | `eulerAPE`              | Hill climbing            | Ellipses                               |   3   | `Java`                                    |
-  | `venn.js`               | MDS + final layout       | Circles                                |  Any  | `JavaScript`                              |
-  | `matplotlib-venn`       | Analytic placement       | Circles                                |   3   | `Python`                                  |
-  | `nVenn`                 | Physics-based simulation | Polygons                               |  Any  | `C++`, `R`                                |
-  | `Edeap`                 | Hill climbing            | Ellipses                               |  Any  | `JavaScript`                              |
-  | **`Eunoia`**            | MDS + final layout       | Circles, ellipses, squares, rectangles |  Any  | `Rust`, `R`, `Julia`, `Python`, `C`, `JS` |
+  | Package                | Algorithm                | Shapes                                 | Sets  | Language                                  |
+  | ---------------------- | ----------------------   | ---------------------                  | :---: | -------------------                       |
+  | `venneuler`            | Stress minimization      | Circles                                |  Any  | `Java`, `R`                               |
+  | `eulerAPE`             | Hill climbing            | Ellipses                               |   3   | `Java`                                    |
+  | `venn.js`              | MDS + final layout       | Circles                                |  Any  | `JavaScript`                              |
+  | `matplotlib-venn`      | Analytic placement       | Circles                                |   3   | `Python`                                  |
+  | `nVenn`                | Physics-based simulation | Polygons                               |  Any  | `C++`, `R`                                |
+  | `Edeap`                | Hill climbing            | Ellipses                               |  Any  | `JavaScript`                              |
+  | **`Eunoia`**           | MDS + final layout       | Circles, ellipses, squares, rectangles |  Any  | `Rust`, `R`, `Julia`, `Python`, `C`, `JS` |
 
   : Related software for area-proportional Euler and Venn diagrams: fitting
     algorithm, supported shapes, maximum number of sets, and implementation

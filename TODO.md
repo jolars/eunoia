@@ -213,5 +213,5 @@ A&C, B&C and A&B&C respectively, with seed 1.
 - [ ] Rerun the clinical example in Rust and Python. Check the R, Julia and
   browser examples, which the review did not exercise.
 - [ ] Run `task paper-figures`, `task paper-features` and `task paper-build`.
-  Inspect the rendered PDF for matching numbers, readable labels, resolved
-  references and the correct software citation.
+  Inspect the rendered PDF for matching numbers, readable labels and resolved
+  references.
