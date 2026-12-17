@@ -395,7 +395,7 @@ export interface ToSvgOptions {
   labelSize?: number;
   /** CSS font-family applied to the root `<svg>` (only by {@link toSvg}). */
   fontFamily?: string;
-  /** Font weight for labels. Default `400`. */
+  /** Font weight for labels. Default `700` (bold). */
   fontWeight?: number | string;
   /** Font style for labels (e.g. `"italic"`). Default `"normal"`. */
   fontStyle?: string;
@@ -1021,7 +1021,7 @@ function resolve(layout: Layout, opts: ToSvgOptions): Resolved {
     alpha: opts.alpha ?? 1,
     palette,
     colors,
-    fontWeight: opts.fontWeight ?? 400,
+    fontWeight: opts.fontWeight ?? 700,
     fontStyle: opts.fontStyle ?? "normal",
     labelColor: opts.labelColor ?? "black",
     countColor: opts.countColor ?? "#374151",

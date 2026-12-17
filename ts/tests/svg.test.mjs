@@ -205,7 +205,7 @@ test("toSvg renders a circle with palette fill and label", () => {
   assert.match(svg, /<circle /);
   assert.match(svg, /r="10"/);
   assert.match(svg, /fill="#ffffff"/);
-  assert.match(svg, />A<\/text>/);
+  assert.match(svg, /<text\b[^>]*font-weight="700"[^>]*>A<\/text>/);
 });
 
 test("toSvg renders a region as a path with a label", () => {
