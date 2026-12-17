@@ -8,6 +8,7 @@ import {
   placeLabelsForRegions,
   placeSetLabels,
 } from "../../npm/index.js";
+import { boundingBox } from "../../npm/svg.js";
 
 const fixture = JSON.parse(
   readFileSync(
@@ -74,6 +75,70 @@ test("straight leaders use the gaps near the clinical diagram's narrow overlaps"
     "Anti-CCP&Treat",
     "DAS28&SE",
   ]);
+});
+
+test("straight leaders can shorten the balanced-four callout without skimming another label", () => {
+  const layout = euler({
+    sets: {
+      A: 10,
+      B: 10,
+      C: 10,
+      D: 10,
+      "A&B": 4,
+      "A&C": 4,
+      "A&D": 4,
+      "B&C": 4,
+      "B&D": 4,
+      "C&D": 4,
+      "A&B&C": 1.5,
+      "A&B&D": 1.5,
+      "A&C&D": 1.5,
+      "B&C&D": 1.5,
+      "A&B&C&D": 0.5,
+    },
+    shape: "ellipse",
+    output: "regions",
+    seed: 1,
+  });
+  const { minX, minY, maxX, maxY } = boundingBox(layout);
+  const unit = Math.max(maxX - minX, maxY - minY) / 100;
+  // Measured Arimo text boxes at a label size of 6 on the 100-unit diagram.
+  const sizes = Object.fromEntries(
+    layout.regions.map(({ combination }) => [
+      combination,
+      {
+        w: unit * (combination === "A&D" ? 9.42 : 9.75),
+        h: unit * (combination.length === 1 ? 11.75 : 5),
+      },
+    ]),
+  );
+  const placements = placeLabelsForRegions({
+    regions: layout.regions,
+    sizes,
+    strategy: {
+      tether: "boundary",
+      precision: unit * 0.3,
+      leaderGap: unit * 1.5,
+    },
+  });
+  const { tether, leaderEnd } = placements["B&C&D"];
+  const dx = leaderEnd.x - tether.x;
+  const dy = leaderEnd.y - tether.y;
+  const length = Math.hypot(dx, dy);
+  assert.ok(length < 40 * unit, `Leader length ${length / unit}`);
+
+  const neighbor = placements["A&B&C"].anchor;
+  const { w, h } = sizes["A&B&C"];
+  const projection = ((neighbor.x - tether.x) * dx + (neighbor.y - tether.y) * dy)
+    / (length * length);
+  const t = Math.max(0, Math.min(1, projection));
+  const distance = Math.hypot(
+    neighbor.x - tether.x - t * dx,
+    neighbor.y - tether.y - t * dy,
+  );
+  // The text box fits inside this circle, so the distance gives a lower
+  // bound on the clearance without requiring a particular route.
+  assert.ok(distance - 0.5 * Math.hypot(w, h) > unit);
 });
 
 test("nested set label stays inside enclosing set through TS and WASM", () => {

@@ -98,24 +98,24 @@ pub(super) fn refine_straight_leaders(
             let next = angle(&entries[order[(pos + 1) % order.len()]].anchor);
             (prev, next)
         });
-        let clear = |anchor: &Point, leader: (Point, Point)| {
+        let clear = |anchor: &Point, leader: (Point, Point), clearance: f64| {
             if neighbors.is_some_and(|(prev, next)| {
                 (angle(anchor) - prev).rem_euclid(TAU) > (next - prev).rem_euclid(TAU)
             }) {
                 return false;
             }
-            let label = label_box(anchor, entry.w, entry.h);
+            let label = label_box(anchor, entry.w + 2.0 * clearance, entry.h + 2.0 * clearance);
             let padded = label_box(anchor, entry.w + 2.0 * margin, entry.h + 2.0 * margin);
             !obstacles
                 .iter()
                 .any(|o| box_hits_piece(&padded, o, epsilon))
-                && !interior_boxes
-                    .iter()
-                    .any(|b| boxes_overlap(&label, b, epsilon) || leader_hits_box(leader, b))
+                && !interior_boxes.iter().any(|b| {
+                    boxes_overlap(&label, b, epsilon) || leader_hits_box(leader, b, clearance)
+                })
                 && !(0..entries.len()).filter(|&j| j != i).any(|j| {
                     boxes_overlap(&label, &boxes[j], epsilon)
-                        || leader_hits_box(leader, &boxes[j])
-                        || leader_hits_box(leaders[j], &label)
+                        || leader_hits_box(leader, &boxes[j], clearance)
+                        || leader_hits_box(leaders[j], &label, 0.0)
                         || (segments_properly_cross(
                             &leader.0,
                             &leader.1,
@@ -187,7 +187,7 @@ pub(super) fn refine_straight_leaders(
                     if cost >= original_cost - epsilon || !better(score, best_score, epsilon) {
                         continue;
                     }
-                    if !clear(&anchor, leader) {
+                    if !clear(&anchor, leader, 0.0) {
                         continue;
                     }
                     best_anchor = anchor;
@@ -204,6 +204,11 @@ pub(super) fn refine_straight_leaders(
             const RADIAL_STEPS: u32 = 24;
             const DIRECTIONS: u32 = 64;
             const TRAVERSAL_PENALTY: f64 = 4.0;
+            let clearance = 0.25 * entry.h;
+            // A crowded route can have a better exit just past the diagram
+            // bounds. Expand the search if it also crosses foreign regions.
+            let search_beyond_bbox =
+                best_score.0 > epsilon && !clear(&best_anchor, best_leader, clearance);
             let reach = distance(entry.poi, best_anchor);
             let step = (0.5 * entry.w.min(entry.h)).max(reach / f64::from(RADIAL_STEPS));
             let mut best_nearby_cost = best_score.1 + TRAVERSAL_PENALTY * best_score.0;
@@ -218,12 +223,17 @@ pub(super) fn refine_straight_leaders(
                 for &(dy, dx) in &directions {
                     let anchor =
                         Point::new(entry.poi.x() + radius * dx, entry.poi.y() + radius * dy);
-                    if !bbox_x.contains(&anchor.x()) || !bbox_y.contains(&anchor.y()) {
+                    let outside_bbox =
+                        !bbox_x.contains(&anchor.x()) || !bbox_y.contains(&anchor.y());
+                    if outside_bbox && !search_beyond_bbox {
                         continue;
                     }
                     let leader = straight_leader(entry, &anchor, pieces, strategy);
                     let length = distance(leader.0, leader.1);
-                    if length >= best_score.1 - epsilon || !clear(&anchor, leader) {
+                    let required_clearance = if outside_bbox { clearance } else { 0.0 };
+                    if length >= best_score.1 - epsilon
+                        || !clear(&anchor, leader, required_clearance)
+                    {
                         continue;
                     }
                     let traversal = foreign_length(leader, &entry.combo, &obstacles, epsilon);
@@ -266,8 +276,16 @@ fn boxes_overlap(a: &InteriorAabb, b: &InteriorAabb, epsilon: f64) -> bool {
         && a.ymax.min(b.ymax) - a.ymin.max(b.ymin) > epsilon
 }
 
-fn leader_hits_box((start, end): (Point, Point), b: &InteriorAabb) -> bool {
-    segment_vs_aabb(&start, &end, b.xmin, b.ymin, b.xmax, b.ymax).is_some()
+fn leader_hits_box((start, end): (Point, Point), b: &InteriorAabb, clearance: f64) -> bool {
+    segment_vs_aabb(
+        &start,
+        &end,
+        b.xmin - clearance,
+        b.ymin - clearance,
+        b.xmax + clearance,
+        b.ymax + clearance,
+    )
+    .is_some()
 }
 
 fn box_hits_piece(b: &InteriorAabb, obstacle: &Obstacle<'_>, epsilon: f64) -> bool {
@@ -321,7 +339,7 @@ fn foreign_length(
 
 fn segment_length_in_piece(start: Point, end: Point, obstacle: &Obstacle<'_>, epsilon: f64) -> f64 {
     let length = distance(start, end);
-    if length <= epsilon || !leader_hits_box((start, end), &obstacle.bounds) {
+    if length <= epsilon || !leader_hits_box((start, end), &obstacle.bounds, 0.0) {
         return 0.0;
     }
     let d = (end.x() - start.x(), end.y() - start.y());

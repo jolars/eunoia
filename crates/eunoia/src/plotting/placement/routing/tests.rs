@@ -229,7 +229,7 @@ fn gallery_straight_leaders_clear_foreign_regions_and_labels() {
                     );
                     if let (Some(start), Some(end)) = (placement.tether, placement.leader_end) {
                         assert!(
-                            !leader_hits_box((start, end), &label_box(&q.anchor, ow, oh)),
+                            !leader_hits_box((start, end), &label_box(&q.anchor, ow, oh), 0.0),
                             "{key} leader crosses {other} label"
                         );
                         if let (Some(q_start), Some(q_end)) = (q.tether, q.leader_end) {
