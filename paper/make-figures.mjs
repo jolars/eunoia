@@ -32,7 +32,7 @@ const requestedFigures = new Set(process.argv.slice(2));
 // grid cells can be smaller than a standalone plot while the labels stay the
 // same physical size everywhere.
 const PLOT_MM = 70;
-const CELL_MM = 55;
+const CELL_MM = 34;
 const LABEL_MM = 3;
 
 // Headline example: a real, named four-set specification (eulerr's `gene_sets`
@@ -229,7 +229,7 @@ console.log(
   `  gene_sets ellipse: diagError = ${ellipseFit.metrics.diagError.toExponential(2)}`,
 );
 
-// Figure 2: the symmetric three-set under all four shape families, in a 2x2 grid.
+// Figure 2: the three-set example under all four shape families, in one row.
 const shapes = ["circle", "ellipse", "square", "rectangle"];
 write(
   "shape_families",
@@ -244,7 +244,8 @@ write(
         label: shape,
       };
     }),
-    2,
+    shapes.length,
+    { band: 12 },
   ),
 );
 
