@@ -426,7 +426,8 @@ export interface ToSvgOptions {
   showUnplacedLabels?: boolean;
   /**
    * Measured label sizes keyed by combination, used to expand the `viewBox`
-   * around exterior labels. Pair with {@link ToSvgOptions.placements}.
+   * around exterior labels. Measure the full text block centered on its
+   * placement anchor. {@link regionLabelLines} gives the line positions.
    */
   labelSizes?: Record<string, LabelSize>;
   /**
@@ -710,6 +711,34 @@ export function regionTitleLines(
 ): string[] {
   if (!combination.includes("&")) return [combination];
   return nested[combination] ?? [];
+}
+
+/** Lay out a region's visible text lines relative to its label-box center. */
+export function regionLabelLines(
+  titles: readonly string[],
+  count: string | undefined,
+  labelSize: number,
+): Array<{ text: string; y: number; fontSize: number; isCount: boolean }> {
+  const lines = titles.filter(Boolean).map((text, i) => ({
+    text,
+    y: i * labelSize,
+    fontSize: labelSize,
+    isCount: false,
+  }));
+  if (count) {
+    lines.push({
+      text: count,
+      y: lines.length * labelSize,
+      fontSize: labelSize * 0.75,
+      isCount: true,
+    });
+  }
+  const first = lines[0];
+  const last = lines.at(-1);
+  if (!first || !last) return lines;
+  const center = (last.y + last.fontSize / 2 - first.fontSize / 2) / 2;
+  for (const line of lines) line.y -= center;
+  return lines;
 }
 
 function defaultFormatCount(v: number): string {
@@ -1287,12 +1316,13 @@ function renderRegionLabel(parts: string[], r: Region, o: Resolved): void {
     return;
   const placement = o.placements[r.combination];
   const anchor = placement?.anchor ?? r.labelAnchor;
-  // Set names live outside the diagram in set-label mode, so the region box
-  // keeps only its count — and the count moves up into the space the title
-  // line would have taken.
-  const titleLines = o.setLabelPlacements
-    ? []
-    : regionTitleLines(r.combination, o.nested);
+  const titles =
+    o.showLabels && !o.setLabelPlacements
+      ? regionTitleLines(r.combination, o.nested)
+      : [];
+  const count = o.showCounts
+    ? countFor(o, r.combination, r.totalArea)
+    : undefined;
   const isExterior =
     placement?.kind !== undefined && placement.kind !== "interior";
 
@@ -1303,20 +1333,17 @@ function renderRegionLabel(parts: string[], r: Region, o: Resolved): void {
     );
   }
 
-  if (o.showLabels) {
-    titleLines.forEach((title, i) => {
-      parts.push(
-        `<text x="${anchor.x}" y="${anchor.y + i * o.labelSize}" text-anchor="middle" dominant-baseline="central" font-size="${o.labelSize}" font-weight="${o.fontWeight}" font-style="${o.fontStyle}" fill="${o.labelColor}">${escText(title)}</text>`,
-      );
-    });
-  }
-  if (o.showCounts) {
-    const count = countFor(o, r.combination, r.totalArea);
-    if (count === undefined) return;
-    const fs = o.labelSize * 0.75;
-    const y = anchor.y + titleLines.length * o.labelSize;
+  for (const line of regionLabelLines(
+    titles,
+    count === undefined ? undefined : o.formatCount(count),
+    o.labelSize,
+  )) {
+    const color = line.isCount ? o.countColor : o.labelColor;
+    const font = line.isCount
+      ? ""
+      : ` font-weight="${o.fontWeight}" font-style="${o.fontStyle}"`;
     parts.push(
-      `<text x="${anchor.x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="${fs}" fill="${o.countColor}">${escText(o.formatCount(count))}</text>`,
+      `<text x="${anchor.x}" y="${anchor.y + line.y}" text-anchor="middle" dominant-baseline="central" font-size="${line.fontSize}"${font} fill="${color}">${escText(line.text)}</text>`,
     );
   }
 }

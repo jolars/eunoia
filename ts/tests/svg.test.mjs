@@ -215,6 +215,48 @@ test("toSvg renders a region as a path with a label", () => {
   assert.match(svg, />5\.00<\/text>/); // count for totalArea 5
 });
 
+test("the five-set Venn leader clears D's centered title and count", () => {
+  const layout = regionLayout();
+  layout.regions[0].combination = "D";
+  layout.regions.push({ ...layout.regions[0], combination: "B&C&D" });
+  const anchor = { x: 14.34, y: 20.86 };
+  const tether = { x: 23.13, y: 28.59 };
+  const leaderEnd = { x: 1.8, y: 26.49 };
+  const svg = svgBody(layout, {
+    labelSize: 6,
+    showCounts: true,
+    counts: { D: 4, "B&C&D": 10 },
+    placements: {
+      D: { anchor, kind: "interior", leaderWaypoints: [] },
+      "B&C&D": {
+        anchor: { x: -4.33, y: 25.89 },
+        kind: "exteriorRaycast",
+        tether,
+        leaderEnd,
+        leaderWaypoints: [],
+      },
+    },
+  });
+
+  // The audit's Arimo count ink extended 1.5 units below its line center.
+  const countY = Number(
+    /<text x="14\.34" y="([\d.]+)"[^>]*>4\.00<\/text>/.exec(svg)?.[1],
+  );
+  assert.ok(countY + 1.5 < Math.min(tether.y, leaderEnd.y));
+  assert.match(svg, /M 23\.13,28\.59 L 1\.8,26\.49/);
+});
+
+test("region counts without a visible title sit on their anchor", () => {
+  const layout = regionLayout();
+  const countOnly = svgBody(layout, { showCounts: true, showLabels: false });
+  assert.match(countOnly, /<text x="5" y="5"[^>]*>5\.00<\/text>/);
+
+  layout.regions[0].combination = "";
+  const complement = svgBody(layout, { showCounts: true });
+  assert.match(complement, /<text x="5" y="5"[^>]*>5\.00<\/text>/);
+  assert.equal((complement.match(/<text /g) ?? []).length, 1);
+});
+
 test("complement region stays white with a nonwhite palette", () => {
   const layout = regionLayout();
   layout.container = { x: 5, y: 5, width: 20, height: 20 };

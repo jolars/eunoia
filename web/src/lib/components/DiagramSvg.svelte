@@ -17,6 +17,7 @@
   } from "@jolars/eunoia";
   import {
     nestedSets,
+    regionLabelLines,
     regionTitleLines,
     svgBody,
     type ToSvgOptions,
@@ -209,14 +210,18 @@
         fontStyle: t.getAttribute("font-style") ?? "normal",
       });
       const cur = sizes[combo];
-      if (cur) {
-        sizes[combo] = {
-          w: Math.max(cur.w, bb.width),
-          h: cur.h + bb.height + style.labelSize * 0.1,
-        };
-      } else {
-        sizes[combo] = { w: bb.width, h: bb.height };
-      }
+      // The placer expects a box centered on the text block's anchor at (0, 0).
+      // Both the SVG font box and visible ink must fit inside that footprint.
+      sizes[combo] = {
+        w: Math.max(
+          cur?.w ?? 0,
+          2 * Math.max(-bb.x, bb.x + bb.width, -ink.x, ink.x + ink.width),
+        ),
+        h: Math.max(
+          cur?.h ?? 0,
+          2 * Math.max(-bb.y, bb.y + bb.height, -ink.y, ink.y + ink.height),
+        ),
+      };
     }
     measuredSizes = sizes;
     measuredRegionLines = lineBoxes;
@@ -605,38 +610,23 @@
       data-fit-measure
     >
       {#each regions as region}
-        {#if !setLabelsOutside}
-          {#each regionTitleLines(region.combination, nested) as title, i}
-            <text
-              data-fit-region={region.combination}
-              y={i * style.labelSize}
-              text-anchor="middle"
-              dominant-baseline="central"
-              font-size={style.labelSize}
-              font-weight={fontWeight}
-              font-style={fontItalic}
-            >
-              {title}
-            </text>
-          {/each}
-        {/if}
-        {#if style.showCounts}
-          {@const count = countFor(region)}
-          {#if count !== undefined}
-            <text
-              data-fit-region={region.combination}
-              y={setLabelsOutside
-                ? 0
-                : regionTitleLines(region.combination, nested).length *
-                  style.labelSize}
-              text-anchor="middle"
-              dominant-baseline="central"
-              font-size={style.labelSize * 0.75}
-            >
-              {fmt(count)}
-            </text>
-          {/if}
-        {/if}
+        {@const titles = setLabelsOutside
+          ? []
+          : regionTitleLines(region.combination, nested)}
+        {@const count = style.showCounts ? countFor(region) : undefined}
+        {#each regionLabelLines(titles, count === undefined ? undefined : fmt(count), style.labelSize) as line}
+          <text
+            data-fit-region={region.combination}
+            y={line.y}
+            text-anchor="middle"
+            dominant-baseline="central"
+            font-size={line.fontSize}
+            font-weight={line.isCount ? undefined : fontWeight}
+            font-style={line.isCount ? undefined : fontItalic}
+          >
+            {line.text}
+          </text>
+        {/each}
       {/each}
       {#if !memberBudgetExceeded}
         {#each Object.entries(memberLabels) as [combination, members]}
