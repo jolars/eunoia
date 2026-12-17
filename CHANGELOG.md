@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.12.0](https://github.com/jolars/eunoia/compare/v1.11.0...v1.12.0) (2026-12-17)
+
+### Features
+
+- **capi:** expose solver pools and fit diagnostics ([`1924b9e`](https://github.com/jolars/eunoia/commit/1924b9e866c961ee8e3efe51bdb52a27c4ef8888))
+
 ## [1.11.0](https://github.com/jolars/eunoia/compare/v1.10.2...v1.11.0) (2026-12-17)
 
 ### Features
