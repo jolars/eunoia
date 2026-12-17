@@ -215,6 +215,43 @@ test("toSvg renders a region as a path with a label", () => {
   assert.match(svg, />5\.00<\/text>/); // count for totalArea 5
 });
 
+test("the leader clips only at its attachment edge", () => {
+  const layout = regionLayout();
+  const piece = layout.regions[0].pieces[0];
+  layout.regions.push({
+    combination: "B",
+    totalArea: 100,
+    labelAnchor: { x: 24, y: 5 },
+    pieces: [{
+      ...piece,
+      outer: {
+        ...piece.outer,
+        vertices: piece.outer.vertices.map(({ x, y }) => ({ x: x + 19, y })),
+      },
+    }],
+  });
+  const A = {
+    anchor: { x: 40, y: 5 },
+    kind: "exteriorRaycast",
+    tether: { x: 10, y: 5 },
+    leaderEnd: { x: 35, y: 5 },
+  };
+  const svg = svgBody(layout, { placements: { A }, strokeWidth: 1 });
+  const clip = /<clipPath id="([^"]+)"><path clip-rule="evenodd" d="([^"]+)"/.exec(svg);
+  assert.ok(clip);
+  assert.equal(clip[2].split(" Z ")[1], "M 9.5,0 L 9.5,10 L 10.5,10 L 10.5,0 Z");
+  assert.ok(svg.includes(`stroke-opacity="0.6" clip-path="url(#${clip[1]})"`));
+  assert.match(svg, /M 10,5 L 35,5/);
+  assert.doesNotMatch(svgBody(layout, { placements: { A }, strokeWidth: 0 }), /clipPath/);
+  assert.doesNotMatch(
+    svgBody(layout, {
+      placements: { A: { ...A, tether: { x: 5, y: 5 } } },
+      strokeWidth: 1,
+    }),
+    /clipPath/,
+  );
+});
+
 test("the five-set Venn leader clears D's centered title and count", () => {
   const layout = regionLayout();
   layout.regions[0].combination = "D";

@@ -1123,7 +1123,7 @@ export function svgBody(layout: Layout, opts: ToSvgOptions = {}): string {
   // Exterior set names, drawn last so they sit above every fill. Both render
   // paths above suppress their own interior copies when this is set.
   renderSetLabels(parts, o);
-  renderMemberCallouts(parts, o);
+  renderMemberCallouts(parts, o, isRegions(layout) ? layout.regions : []);
 
   if (o.legendShow && (o.legendLabels.length > 0 || o.hasContainer))
     renderLegend(parts, o);
@@ -1310,6 +1310,103 @@ function countFor(
   return o.counts[combination];
 }
 
+function attachmentEdge(
+  pieces: ReadonlyArray<Region["pieces"][number]>,
+  tether: Point,
+  next: Point,
+  strokeWidth: number,
+): [Point, Point] | undefined {
+  const tolerance =
+    strokeWidth * 1e-6 +
+    32 * Number.EPSILON * Math.max(Math.abs(tether.x), Math.abs(tether.y));
+  let closest = tolerance;
+  let crossingAngle = -1;
+  let edge: [Point, Point] | undefined;
+  for (const piece of pieces) {
+    for (const { vertices } of [piece.outer, ...piece.holes]) {
+      for (let i = 0; i < vertices.length; i++) {
+        const a = vertices[i];
+        const b = vertices[(i + 1) % vertices.length];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const length = Math.hypot(dx, dy);
+        if (!length) continue;
+        const ux = dx / length;
+        const uy = dy / length;
+        const rx = tether.x - a.x;
+        const ry = tether.y - a.y;
+        const along = Math.max(0, Math.min(length, rx * ux + ry * uy));
+        const distance = Math.hypot(rx - along * ux, ry - along * uy);
+        if (distance > tolerance || distance > closest + tolerance / 2)
+          continue;
+        // At a shared vertex prefer the edge the leader crosses most directly.
+        const angle = Math.abs(
+          ux * (next.y - tether.y) - uy * (next.x - tether.x),
+        );
+        if (
+          !edge ||
+          distance < closest - tolerance / 2 ||
+          angle > crossingAngle
+        ) {
+          closest = distance;
+          crossingAngle = angle;
+          edge = [a, b];
+        }
+      }
+    }
+  }
+  return edge;
+}
+
+function renderLeader(
+  parts: string[],
+  placement: LabelPlacement,
+  o: Resolved,
+  pieces: ReadonlyArray<Region["pieces"][number]> = [],
+): void {
+  const { tether, anchor, leaderEnd = anchor, leaderWaypoints = [] } =
+    placement;
+  if (!tether) return;
+  const width = Math.max(o.strokeWidth * 0.5, 0.3);
+  const edge =
+    o.showStroke && o.strokeColor !== "none" && o.strokeColor !== "transparent"
+      ? attachmentEdge(
+          pieces,
+          tether,
+          leaderWaypoints[0] ?? leaderEnd,
+          o.strokeWidth,
+        )
+      : undefined;
+  let clip = "";
+  if (edge) {
+    const [a, b] = edge;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const radius = o.strokeWidth / (2 * Math.hypot(dx, dy));
+    const nx = -dy * radius;
+    const ny = dx * radius;
+    const points = [tether, ...leaderWaypoints, leaderEnd];
+    const xmin = Math.min(...points.map((p) => p.x)) - width;
+    const ymin = Math.min(...points.map((p) => p.y)) - width;
+    const xmax = Math.max(...points.map((p) => p.x)) + width;
+    const ymax = Math.max(...points.map((p) => p.y)) + width;
+    // Clip only this leader against the painted width of its attachment edge.
+    // Other stroke intersections retain the usual SVG painting order.
+    const id =
+      "eunoia-tether-" +
+      [a.x, a.y, b.x, b.y, o.strokeWidth, xmin, ymin, xmax, ymax].join("_");
+    const window = `M ${xmin},${ymin} H ${xmax} V ${ymax} H ${xmin} Z`;
+    const stroke = `M ${a.x + nx},${a.y + ny} L ${b.x + nx},${b.y + ny} L ${b.x - nx},${b.y - ny} L ${a.x - nx},${a.y - ny} Z`;
+    parts.push(
+      `<defs><clipPath id="${id}"><path clip-rule="evenodd" d="${window} ${stroke}" /></clipPath></defs>`,
+    );
+    clip = ` clip-path="url(#${id})"`;
+  }
+  parts.push(
+    `<path d="${leaderPath(tether, leaderEnd, leaderWaypoints)}" fill="none" stroke="${o.leaderColor}" stroke-width="${width}" stroke-opacity="0.6"${clip} />`,
+  );
+}
+
 function renderRegionLabel(parts: string[], r: Region, o: Resolved): void {
   if (o.memberCallouts?.[r.combination]) return;
   if (!o.showUnplacedLabels && !Object.hasOwn(o.placements, r.combination))
@@ -1326,12 +1423,7 @@ function renderRegionLabel(parts: string[], r: Region, o: Resolved): void {
   const isExterior =
     placement?.kind !== undefined && placement.kind !== "interior";
 
-  if (isExterior && placement?.tether) {
-    const lw = Math.max(o.strokeWidth * 0.5, 0.3);
-    parts.push(
-      `<path d="${leaderPath(placement.tether, placement.leaderEnd ?? anchor, placement.leaderWaypoints)}" fill="none" stroke="${o.leaderColor}" stroke-width="${lw}" stroke-opacity="0.6" />`,
-    );
-  }
+  if (isExterior && placement) renderLeader(parts, placement, o, r.pieces);
 
   for (const line of regionLabelLines(
     titles,
@@ -1348,16 +1440,17 @@ function renderRegionLabel(parts: string[], r: Region, o: Resolved): void {
   }
 }
 
-function renderMemberCallouts(parts: string[], o: Resolved): void {
+function renderMemberCallouts(
+  parts: string[],
+  o: Resolved,
+  regions: ReadonlyArray<Region>,
+): void {
   for (const [combination, callout] of Object.entries(o.memberCallouts ?? {})) {
     const { placement } = callout;
     const { anchor } = placement;
     parts.push(`<g data-member-callout="${escAttr(combination)}">`);
-    if (placement.tether) {
-      parts.push(
-        `<path d="${leaderPath(placement.tether, placement.leaderEnd ?? anchor, placement.leaderWaypoints)}" fill="none" stroke="${o.leaderColor}" stroke-width="${Math.max(o.strokeWidth * 0.5, 0.3)}" stroke-opacity="0.6" />`,
-      );
-    }
+    const region = regions.find((r) => r.combination === combination);
+    renderLeader(parts, placement, o, region?.pieces);
     for (const line of callout.lines) {
       parts.push(
         `<text x="${anchor.x}" y="${anchor.y + line.y}" text-anchor="middle" dominant-baseline="central" font-size="${line.fontSize}" font-weight="${escAttr(String(line.fontWeight ?? 400))}" font-style="${escAttr(line.fontStyle ?? "normal")}" fill="${o.labelColor}">${escText(line.text)}</text>`,
