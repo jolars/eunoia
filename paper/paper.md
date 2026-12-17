@@ -232,8 +232,8 @@ interactive output reveals information about regions too small to annotate
 (\autoref{fig:features}).
 
 ![A three-set Euler diagram fitted with ellipses, shown with glyphs (left)
-and member labels (right). Callouts identify members in regions too narrow for
-their names.\label{fig:features}](images/features.pdf)
+and member labels (right). A callout identifies the member in an overlap too
+narrow for its name.\label{fig:features}](images/features.pdf)
 
 ## Glyphs
 

@@ -234,14 +234,12 @@ tasks:
   paper-figures:
     desc: Regenerate the JOSS paper figures from the npm/ package
     cmds:
-      - node paper/make-figures.mjs
+      - node --experimental-wasm-modules paper/make-figures.mjs
 
   paper-features:
-    desc: Generate the annotation figure with eunoia-py
-    vars:
-      PYTHON: '{{.PYTHON | default "python"}}'
+    desc: Generate the annotation figure from the npm/ package
     cmds:
-      - '{{.PYTHON}} paper/make-features.py'
+      - node --experimental-wasm-modules paper/make-figures.mjs features
 
   paper-build:
     desc: Build JOSS paper locally

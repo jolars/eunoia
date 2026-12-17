@@ -4,7 +4,7 @@
 // `task build-wasm`). Writes SVGs to paper/images/ and converts them to PDF
 // with Inkscape (text converted to paths), then crops the PDFs with pdfcrop.
 // Pass figure names, such as euler_4set, to regenerate only those files.
-// The annotation figure is generated separately by paper/make-features.py.
+// Generate the annotation figure separately with task paper-features.
 //
 // Sizing model. `toSvg` emits an SVG with only a `viewBox` (in layout units)
 // and no physical width/height, and each fitted diagram lives at a different
@@ -127,8 +127,8 @@ function nest(svg, x, y, w, h) {
 // font, is identical in every cell. The grid is given a physical size of
 // `cols * CELL_MM` wide, so labels render at LABEL_MM just like standalone
 // plots. `cell` is the cell width in grid units; mm-per-unit ties them together.
-function grid(cells, cols, { cell = 100, band = 8 } = {}) {
-  const perMm = cell / CELL_MM; // grid units per mm
+function grid(cells, cols, { cell = 100, band = 8, cellMm = CELL_MM } = {}) {
+  const perMm = cell / cellMm; // grid units per mm
   const captionFont = LABEL_MM * perMm;
   const body = [];
   let vbH = 0;
@@ -250,3 +250,11 @@ write(
 
 // Figure 3: canonical five-set Venn diagram (ellipses).
 write("venn5", plotFigure(venn({ n: 5, shape: "ellipse", output: "regions" })));
+
+if (requestedFigures.has("features")) {
+  const { makeFeaturePanels } = await import("./make-feature-panels.mjs");
+  write(
+    "features",
+    grid(makeFeaturePanels(PLOT_MM, LABEL_MM), 2, { cellMm: PLOT_MM }),
+  );
+}

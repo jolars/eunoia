@@ -2,7 +2,10 @@
 
 Edit `paper.md` and `paper.bib`. The figures under `images/` are checked in;
 regenerate them with `task paper-figures` and `task paper-features` when needed.
-Both figure tasks use `pdfcrop` to trim the exported PDFs.
+Build the local package with `task build-wasm` first. The annotation figure
+uses the same member placement as the web app, which needs the package link
+created by `pnpm --dir web install`. Both figure tasks use `pdfcrop` to trim
+the exported PDFs.
 Use `task paper-build` for the JOSS PDF.
 
 ## arXiv submission
