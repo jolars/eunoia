@@ -438,6 +438,56 @@ fn compact_leader_tip_clears_the_neighboring_outline() {
 }
 
 #[test]
+fn crowded_callouts_gain_space_without_crossing_their_leaders() {
+    let a = Combination::new(&["A"]);
+    let b = Combination::new(&["B"]);
+    let regions = RegionPolygons::from_map(HashMap::from([
+        (a.clone(), vec![rectangle(48.5, 48.0, 1.0, 2.0)]),
+        (b.clone(), vec![rectangle(54.5, 48.0, 1.0, 2.0)]),
+    ]));
+    let entry = |combo: Combination, x: f64| {
+        let anchor = Point::new(x, 70.0);
+        ExteriorEntry {
+            key: combo.to_string(),
+            combo,
+            anchor,
+            home: anchor,
+            poi: Point::new(x, 49.0),
+            direction: (0.0, 1.0),
+            margin: 3.25,
+            w: 6.5,
+            h: 2.0,
+        }
+    };
+    let mut entries = [entry(a, 49.0), entry(b, 55.0)];
+    let bounds = Rectangle::new(Point::new(50.0, 50.0), 100.0, 100.0);
+    let obstacles = regions
+        .iter()
+        .flat_map(|(combo, pieces)| pieces.iter().map(|piece| obstacle(combo, piece)))
+        .collect::<Vec<_>>();
+    let strategy = PlacementStrategy::default().tether(TetherSource::Boundary);
+    spread_crowded_labels(
+        &mut entries,
+        &regions,
+        &[],
+        &obstacles,
+        &bounds,
+        true,
+        &strategy,
+    );
+
+    let [a, b] = &entries;
+    assert!(!boxes_overlap(
+        &label_box(&a.anchor, a.w + 3.0, a.h + 3.0),
+        &label_box(&b.anchor, b.w, b.h),
+        1e-6,
+    ));
+    let (a_start, a_end) = straight_leader(a, &a.anchor, regions.get(&a.combo).unwrap(), &strategy);
+    let (b_start, b_end) = straight_leader(b, &b.anchor, regions.get(&b.combo).unwrap(), &strategy);
+    assert!(!segments_properly_cross(&a_start, &a_end, &b_start, &b_end));
+}
+
+#[test]
 fn a_straight_leader_can_leave_its_route_to_clear_an_exterior_label() {
     let a = Combination::new(&["A"]);
     let b = Combination::new(&["B"]);

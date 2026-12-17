@@ -208,7 +208,8 @@ Placement controls:
 
 - `leader.margin`: clearance for exterior labels, in diagram units. Omit it
   for automatic spacing. Straight leaders bring labels closer along their routes
-  when the leader can stay long enough and the label and tip have room.
+  when the leader can stay long enough and the label and tip have room. Nearby
+  exterior labels can move apart when their leaders have a clear route.
 - `precision` *(0.01)*: polylabel-style search precision for the interior
   fit-check; smaller is more accurate, costlier.
 - `tether` *(`'poi'`)*: where the exterior leader tether attaches on the source

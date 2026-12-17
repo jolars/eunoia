@@ -290,6 +290,15 @@ pub(super) fn refine_straight_leaders(
             bbox,
             search_nearby,
         );
+        spread_crowded_labels(
+            entries,
+            regions,
+            interior_boxes,
+            &obstacles,
+            bbox,
+            search_nearby,
+            strategy,
+        );
     }
 }
 
@@ -303,20 +312,12 @@ fn compact_straight_leaders(
     has_silhouette: bool,
 ) {
     let bounds = label_box(bbox.center(), bbox.width(), bbox.height());
-    // Fitted regions may extend past a complement container.
-    let envelope = obstacles.iter().fold(bounds, |a, o| InteriorAabb {
-        xmin: a.xmin.min(o.bounds.xmin),
-        ymin: a.ymin.min(o.bounds.ymin),
-        xmax: a.xmax.max(o.bounds.xmax),
-        ymax: a.ymax.max(o.bounds.ymax),
-    });
-    let extent = (envelope.xmax - envelope.xmin).max(envelope.ymax - envelope.ymin);
+    let extent = diagram_extent(bounds, obstacles);
     if !extent.is_finite() || extent <= 0.0 {
         return;
     }
     let epsilon = 1e-8 * extent;
     let clearance = 0.015 * extent;
-    let label_gap = 0.005 * extent;
     // Leave room for the outline stroke that may cover the leader at its tether.
     let min_length = 0.045 * extent;
     let min_saving = 0.015 * extent;
@@ -329,6 +330,17 @@ fn compact_straight_leaders(
         }
         let dx = (end.x() - start.x()) / length;
         let dy = (end.y() - start.y()) / length;
+        let other_boxes = || {
+            interior_boxes.iter().chain(
+                boxes
+                    .iter()
+                    .enumerate()
+                    .filter(|(j, _)| *j != i)
+                    .map(|(_, b)| b),
+            )
+        };
+        let overlaps_label = other_boxes().any(|b| boxes_overlap(&boxes[i], b, epsilon));
+        let mut candidate = None;
         const MAX_SAMPLES: u32 = 400;
         let step = (0.0025 * extent).max(length / f64::from(MAX_SAMPLES));
         for sample in 0..MAX_SAMPLES {
@@ -350,45 +362,171 @@ fn compact_straight_leaders(
                 entry.w + 2.0 * clearance,
                 entry.h + 2.0 * clearance,
             );
-            let tip_neighborhood = label_box(&tip, 2.0 * clearance, 2.0 * clearance);
-            let hits_diagram = (!has_silhouette
-                && (boxes_overlap(&tip_neighborhood, &bounds, epsilon)
-                    || boxes_overlap(&padded, &bounds, epsilon)))
-                || obstacles.iter().any(|o| {
-                    (boxes_overlap(&tip_neighborhood, &o.bounds, epsilon)
-                        && signed_clearance(tip.x(), tip.y(), o.piece) > -clearance)
-                        || box_hits_piece(&padded, o, epsilon)
-                });
-            if hits_diagram {
+            if touches_diagram(
+                &padded,
+                tip,
+                (!has_silhouette).then_some(&bounds),
+                obstacles,
+                clearance,
+                epsilon,
+            ) {
                 continue;
             }
-            let padded = label_box(
-                &anchor,
-                entry.w + 2.0 * label_gap,
-                entry.h + 2.0 * label_gap,
-            );
-            let other_boxes = boxes
-                .iter()
-                .enumerate()
-                .filter(|&(j, _)| j != i)
-                .map(|(_, b)| b);
-            if interior_boxes
-                .iter()
-                .chain(other_boxes)
-                .any(|b| boxes_overlap(&padded, b, epsilon) || leader_hits_box(leader, b, 0.0))
-                || leaders
-                    .iter()
-                    .enumerate()
-                    .any(|(j, &other)| j != i && leader_hits_box(other, &padded, 0.0))
-            {
-                continue;
+            let has_room = |gap| {
+                let padded = label_box(&anchor, entry.w + 2.0 * gap, entry.h + 2.0 * gap);
+                !other_boxes()
+                    .any(|b| boxes_overlap(&padded, b, epsilon) || leader_hits_box(leader, b, 0.0))
+                    && !leaders
+                        .iter()
+                        .enumerate()
+                        .any(|(j, &other)| j != i && leader_hits_box(other, &padded, 0.0))
+            };
+            if has_room(0.01 * extent) {
+                candidate = Some((anchor, leader));
+                break;
             }
+            // A tighter position can still resolve an existing overlap.
+            if overlaps_label && candidate.is_none() && has_room(0.005 * extent) {
+                candidate = Some((anchor, leader));
+            }
+        }
+        if let Some((anchor, leader)) = candidate {
             entry.anchor = anchor;
             boxes[i] = label_box(&anchor, entry.w, entry.h);
             leaders[i] = leader;
-            break;
         }
     }
+}
+
+fn spread_crowded_labels(
+    entries: &mut [ExteriorEntry],
+    regions: &RegionPolygons,
+    interior_boxes: &[InteriorAabb],
+    obstacles: &[Obstacle<'_>],
+    bbox: &Rectangle,
+    has_silhouette: bool,
+    strategy: &PlacementStrategy,
+) {
+    let bounds = label_box(bbox.center(), bbox.width(), bbox.height());
+    let extent = diagram_extent(bounds, obstacles);
+    if !extent.is_finite() || extent <= 0.0 {
+        return;
+    }
+    let epsilon = 1e-8 * extent;
+    let gap = 0.015 * extent;
+    let mut boxes: Vec<_> = entries
+        .iter()
+        .map(|e| label_box(&e.anchor, e.w, e.h))
+        .collect();
+    let mut leaders: Vec<_> = entries
+        .iter()
+        .map(|e| straight_leader(e, &e.anchor, &regions.get(&e.combo).unwrap()[..], strategy))
+        .collect();
+
+    for (i, entry) in entries.iter_mut().enumerate() {
+        let other_boxes = || {
+            interior_boxes.iter().chain(
+                boxes
+                    .iter()
+                    .enumerate()
+                    .filter(|(j, _)| *j != i)
+                    .map(|(_, b)| b),
+            )
+        };
+        let padded_box =
+            |anchor: &Point| label_box(anchor, entry.w + 2.0 * gap, entry.h + 2.0 * gap);
+        let padded = padded_box(&entry.anchor);
+        if !other_boxes().any(|b| boxes_overlap(&padded, b, epsilon)) {
+            continue;
+        }
+        let original = leaders[i];
+        let foreign: Vec<_> = obstacles
+            .iter()
+            .filter(|o| o.combo != &entry.combo)
+            .map(|o| {
+                (
+                    o,
+                    segment_length_in_piece(original.0, original.1, o, epsilon),
+                )
+            })
+            .collect();
+        let pieces = &regions.get(&entry.combo).unwrap()[..];
+        // Try the closest moves first. The search is local so spreading a
+        // crowded pair does not send its labels across the diagram.
+        'search: for ring in 1..=12 {
+            let radius = f64::from(ring) * 0.005 * extent;
+            for step in 0..16 {
+                let (dy, dx) = (TAU * f64::from(step) / 16.0).sin_cos();
+                let anchor = Point::new(
+                    entry.anchor.x() + dx * radius,
+                    entry.anchor.y() + dy * radius,
+                );
+                let padded = padded_box(&anchor);
+                if other_boxes().any(|b| boxes_overlap(&padded, b, epsilon)) {
+                    continue;
+                }
+                let leader = straight_leader(entry, &anchor, pieces, strategy);
+                if distance(leader.0, leader.1) < 0.045 * extent
+                    || leader.1 == anchor
+                    || touches_diagram(
+                        &padded,
+                        leader.1,
+                        (!has_silhouette).then_some(&bounds),
+                        obstacles,
+                        gap,
+                        epsilon,
+                    )
+                    || other_boxes().any(|b| leader_hits_box(leader, b, 0.005 * extent))
+                    || leaders.iter().enumerate().any(|(j, &other)| {
+                        j != i
+                            && (leader_hits_box(other, &padded, 0.0)
+                                || segments_properly_cross(
+                                    &leader.0, &leader.1, &other.0, &other.1,
+                                ))
+                    })
+                    || foreign.iter().any(|&(o, before)| {
+                        segment_length_in_piece(leader.0, leader.1, o, epsilon)
+                            > before + 0.0005 * extent
+                    })
+                {
+                    continue;
+                }
+                entry.anchor = anchor;
+                boxes[i] = label_box(&anchor, entry.w, entry.h);
+                leaders[i] = leader;
+                break 'search;
+            }
+        }
+    }
+}
+
+fn diagram_extent(bounds: InteriorAabb, obstacles: &[Obstacle<'_>]) -> f64 {
+    // Fitted regions may extend past a complement container.
+    let envelope = obstacles.iter().fold(bounds, |a, o| InteriorAabb {
+        xmin: a.xmin.min(o.bounds.xmin),
+        ymin: a.ymin.min(o.bounds.ymin),
+        xmax: a.xmax.max(o.bounds.xmax),
+        ymax: a.ymax.max(o.bounds.ymax),
+    });
+    (envelope.xmax - envelope.xmin).max(envelope.ymax - envelope.ymin)
+}
+
+fn touches_diagram(
+    label: &InteriorAabb,
+    tip: Point,
+    container: Option<&InteriorAabb>,
+    obstacles: &[Obstacle<'_>],
+    clearance: f64,
+    epsilon: f64,
+) -> bool {
+    let tip_neighborhood = label_box(&tip, 2.0 * clearance, 2.0 * clearance);
+    container.is_some_and(|bounds| {
+        boxes_overlap(label, bounds, epsilon) || boxes_overlap(&tip_neighborhood, bounds, epsilon)
+    }) || obstacles.iter().any(|o| {
+        (boxes_overlap(&tip_neighborhood, &o.bounds, epsilon)
+            && signed_clearance(tip.x(), tip.y(), o.piece) > -clearance)
+            || box_hits_piece(label, o, epsilon)
+    })
 }
 
 fn distance(a: Point, b: Point) -> f64 {
