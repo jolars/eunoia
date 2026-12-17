@@ -18,10 +18,17 @@ region: interior when the box fits, exterior otherwise. The returned `kind`
 tells the renderer which branch fired:
 
 - `interior`: the box fits; anchor sits at the region's POI.
-- `exteriorRaycast`: initialized by the ray from the diagram centroid through the region's POI, then refined to reduce traversal through foreign regions.
-- `exteriorNearby`: starts from raycast, then searches for a shorter leader to a clear space near the source region.
-- `exteriorForceDirected`: initialized from the raycast position, then iteratively settled against label-vs-label collisions and foreign-region polygon repulsion.
-- `exteriorMatched`: placed on a ring that hugs the diagram silhouette, at its own outward angle, with angles spread in proportion to each label's width and a final 2-opt uncrossing pass, so the straight leaders are provably non-crossing and stay close to the diagram.
+- `exteriorRaycast`: initialized by the ray from the diagram centroid through
+  the region's POI, then refined to reduce traversal through foreign regions.
+- `exteriorNearby`: starts from raycast, then searches for a shorter leader to a
+  clear space near the source region.
+- `exteriorForceDirected`: initialized from the raycast position, then
+  iteratively settled against label-vs-label collisions and foreign-region
+  polygon repulsion.
+- `exteriorMatched`: placed on a ring that hugs the diagram silhouette, at its
+  own outward angle, with angles spread in proportion to each label's width and
+  a final 2-opt uncrossing pass, so the straight leaders are provably
+  non-crossing and stay close to the diagram.
 
 For exterior kinds, `placement.tether` points back into the region so you can
 draw a leader line from the label to the region. By default the tether is the
@@ -72,8 +79,10 @@ inside the region. How you measure is up to your renderer:
 Sizes are keyed by the **canonical combination string**:
 
 - A single-set region is its set name: `"A"`.
-- An intersection joins set names with `&` in canonical (sorted) order: `"A&B"`, `"A&B&C"`.
-- The **complement region** (universe minus all sets, present when you fit with `complement: N`) keys as the empty string: `""`.
+- An intersection joins set names with `&` in canonical (sorted) order: `"A&B"`,
+  `"A&B&C"`.
+- The **complement region** (universe minus all sets, present when you fit with
+  `complement: N`) keys as the empty string: `""`.
 
 ## Resize Loop (Size → Place → Measure) {#resize-loop-size--place--measure}
 
@@ -166,10 +175,31 @@ own); omit `leader` entirely for the default, straight leaders placed by
 raycasting. For straight leaders the placement chooses how exterior labels are
 positioned:
 
-- **`raycast` placement** *(default)*: starts with a deterministic ray from the diagram centroid through the region's POI; anchor lands outside the union polygon of the fitted shapes (or container, if you set one), padded by `margin`. Clearance is checked per-vertex with the label's full footprint, so width and height are honored even on diagonal rays. It is cheap and predictable.
-- **`nearby` placement**: searches for clear spaces around an overlap after raycast placement. It prefers shorter leaders and penalizes their distance through other regions. This can trade a short crossing for a much shorter leader. The full label box, including its `margin`, must fit in the gap. A diagram with a complement container uses raycast placement.
-- **`forceDirected` placement**: warm-starts from the raycast positions, then iterates a soft spring (back to home) plus three repulsions: label-vs-label, label-vs-union-polygon containment along the raycast direction, and label-vs-foreign-region polygon repulsion. Default cap is 200 outer iterations.
-- **`matched` placement**: boundary-labeling. Each label sits on a ring that *hugs the diagram silhouette*, at its own outward (POI) angle; the angles are then *spread proportionally* to each label's width so neighbouring boxes don't overlap, and a final 2-opt pass uncrosses any crossing leaders. The uncrossing makes the leaders provably non-crossing, and the silhouette ring plus proportional spreading keeps the labels close to the diagram— directly targeting the two raycast failure modes (leaders that cross, labels that wander far). The ring grows only when a diagram genuinely has too many labels to seat without overlap.
+- **`raycast` placement** *(default)*: starts with a deterministic ray from the
+  diagram centroid through the region's POI; anchor lands outside the union
+  polygon of the fitted shapes (or container, if you set one), padded by
+  `margin`. Clearance is checked per-vertex with the label's full footprint, so
+  width and height are honored even on diagonal rays. It is cheap and
+  predictable.
+- **`nearby` placement**: searches for clear spaces around an overlap after
+  raycast placement. It prefers shorter leaders and penalizes their distance
+  through other regions. This can trade a short crossing for a much shorter
+  leader. The full label box, including its `margin`, must fit in the gap. A
+  diagram with a complement container uses raycast placement.
+- **`forceDirected` placement**: warm-starts from the raycast positions, then
+  iterates a soft spring (back to home) plus three repulsions: label-vs-label,
+  label-vs-union-polygon containment along the raycast direction, and
+  label-vs-foreign-region polygon repulsion. Default cap is 200 outer
+  iterations.
+- **`matched` placement**: boundary-labeling. Each label sits on a ring that
+  *hugs the diagram silhouette*, at its own outward (POI) angle; the angles are
+  then *spread proportionally* to each label's width so neighbouring boxes don't
+  overlap, and a final 2-opt pass uncrosses any crossing leaders. The uncrossing
+  makes the leaders provably non-crossing, and the silhouette ring plus
+  proportional spreading keeps the labels close to the diagram— directly
+  targeting the two raycast failure modes (leaders that cross, labels that
+  wander far). The ring grows only when a diagram genuinely has too many labels
+  to seat without overlap.
 
 Pick `raycast` for typical n=2..3 diagrams or any case where labels naturally
 spread around the perimeter. Reach for `forceDirected` or `matched` when raycast
@@ -182,21 +212,35 @@ The two examples below are the same n=4 spec under each strategy. Drag the page
 wider to see them side by side; the difference is visible mostly when labels
 need exterior placement.
 
-::: {.component name="eunoia" #docs-concepts-label-placement-1 props='{"component":"diagram","props":{"sets":{"A":10,"B":10,"C":10,"D":10,"A&B":4,"A&C":4,"A&D":4,"B&C":4,"B&D":4,"C&D":4,"A&B&C":1.5,"A&B&D":1.5,"A&C&D":1.5,"B&C&D":1.5,"A&B&C&D":0.5},"shape":"ellipse","strategy":"raycast","caption":"Raycast (default). Exterior labels follow the centroid→POI ray; collisions are resolved by a sweep that nudges along the perimeter."}}'}
+::: {.component name="eunoia" #docs-concepts-label-placement-1
+props='{"component":"diagram","props":{"sets":{"A":10,"B":10,"C":10,"D":10,"A&B":4,"A&C":4,"A&D":4,"B&C":4,"B&D":4,"C&D":4,"A&B&C":1.5,"A&B&D":1.5,"A&C&D":1.5,"B&C&D":1.5,"A&B&C&D":0.5},"shape":"ellipse","strategy":"raycast","caption":"Raycast
+(default). Exterior labels follow the centroid→POI ray; collisions are resolved
+by a sweep that nudges along the perimeter."}}'}
 
-Raycast (default). Exterior labels follow the centroid→POI ray; collisions are resolved by a sweep that nudges along the perimeter.
-
-:::
-
-::: {.component name="eunoia" #docs-concepts-label-placement-2 props='{"component":"diagram","props":{"sets":{"A":10,"B":10,"C":10,"D":10,"A&B":4,"A&C":4,"A&D":4,"B&C":4,"B&D":4,"C&D":4,"A&B&C":1.5,"A&B&D":1.5,"A&C&D":1.5,"B&C&D":1.5,"A&B&C&D":0.5},"shape":"ellipse","strategy":"forceDirected","caption":"ForceDirected. Same warm-start positions, then iterated against label–label and label–region repulsion."}}'}
-
-ForceDirected. Same warm-start positions, then iterated against label–label and label–region repulsion.
+Raycast (default). Exterior labels follow the centroid→POI ray; collisions are
+resolved by a sweep that nudges along the perimeter.
 
 :::
 
-::: {.component name="eunoia" #docs-concepts-label-placement-3 props='{"component":"diagram","props":{"sets":{"A":10,"B":10,"C":10,"D":10,"A&B":4,"A&C":4,"A&D":4,"B&C":4,"B&D":4,"C&D":4,"A&B&C":1.5,"A&B&D":1.5,"A&C&D":1.5,"B&C&D":1.5,"A&B&C&D":0.5},"shape":"ellipse","strategy":"matched","caption":"Matched (boundary labeling). Labels are assigned to a ring of slots by an order-preserving, shortest-total-leader matching, so the leaders never cross and stay close to the diagram."}}'}
+::: {.component name="eunoia" #docs-concepts-label-placement-2
+props='{"component":"diagram","props":{"sets":{"A":10,"B":10,"C":10,"D":10,"A&B":4,"A&C":4,"A&D":4,"B&C":4,"B&D":4,"C&D":4,"A&B&C":1.5,"A&B&D":1.5,"A&C&D":1.5,"B&C&D":1.5,"A&B&C&D":0.5},"shape":"ellipse","strategy":"forceDirected","caption":"ForceDirected.
+Same warm-start positions, then iterated against label–label and label–region
+repulsion."}}'}
 
-Matched (boundary labeling). Labels are assigned to a ring of slots by an order-preserving, shortest-total-leader matching, so the leaders never cross and stay close to the diagram.
+ForceDirected. Same warm-start positions, then iterated against label–label and
+label–region repulsion.
+
+:::
+
+::: {.component name="eunoia" #docs-concepts-label-placement-3
+props='{"component":"diagram","props":{"sets":{"A":10,"B":10,"C":10,"D":10,"A&B":4,"A&C":4,"A&D":4,"B&C":4,"B&D":4,"C&D":4,"A&B&C":1.5,"A&B&D":1.5,"A&C&D":1.5,"B&C&D":1.5,"A&B&C&D":0.5},"shape":"ellipse","strategy":"matched","caption":"Matched
+(boundary labeling). Labels are assigned to a ring of slots by an
+order-preserving, shortest-total-leader matching, so the leaders never cross and
+stay close to the diagram."}}'}
+
+Matched (boundary labeling). Labels are assigned to a ring of slots by an
+order-preserving, shortest-total-leader matching, so the leaders never cross and
+stay close to the diagram.
 
 :::
 
@@ -204,11 +248,31 @@ Strategy knobs (defaults in parentheses). `margin` and `iterations` live on the
 `leader` object alongside `type`/`placement`; the rest sit on the strategy
 itself:
 
-- `leader.margin` *(per-label proportional: `0.5 * max(w, h)`)*: padding between the diagram bbox/container and the label. The default scales with each label's own size, so a long string like `A&B&C&D` ends up further out than a short one. Override with a fixed value (e.g. `margin: 2`) when you want every exterior label flush to the diagram regardless of length.
-- `leader.iterations` *(200, `forceDirected` only)*: outer iteration cap; inner label-vs-label sweep loops to disjointness so spring re-overlap doesn't leak into the converged result.
-- `precision` *(0.01)*: polylabel-style search precision for the interior fit-check; smaller is more accurate, costlier.
-- `tether` *(`'poi'`)*: where the exterior leader tether attaches on the source region. `'poi'` (default) keeps the tether at the region's pole of inaccessibility, safe for any rendering style. `'boundary'` attaches at the point where the outgoing ray exits the region's outer polygon ring, so the rendered leader starts on the polygon edge; recommended when your renderer draws shape strokes. Falls back to the POI if no ray-vs-edge intersection is found.
-- `leaderGap` *(`0`)*: visible gap (in the same coordinate units as the label sizes) between the leader tip (`placement.leaderEnd`) and the label's bounding box. The placer inflates the box used to compute `leaderEnd` by this amount on every side, so the leader stops `leaderGap` units short of the rendered text edge. Negative values are clamped to `0`. Set this when you hand raw measured bboxes to the placer and want breathing room between the leader tip and the glyphs; leave at `0` when you already pre-pad sizes for the label-vs-label gap (the same padding then acts as the leader gap automatically).
+- `leader.margin` *(per-label proportional: `0.5 * max(w, h)`)*: padding between
+  the diagram bbox/container and the label. The default scales with each label's
+  own size, so a long string like `A&B&C&D` ends up further out than a short
+  one. Override with a fixed value (e.g. `margin: 2`) when you want every
+  exterior label flush to the diagram regardless of length.
+- `leader.iterations` *(200, `forceDirected` only)*: outer iteration cap; inner
+  label-vs-label sweep loops to disjointness so spring re-overlap doesn't leak
+  into the converged result.
+- `precision` *(0.01)*: polylabel-style search precision for the interior
+  fit-check; smaller is more accurate, costlier.
+- `tether` *(`'poi'`)*: where the exterior leader tether attaches on the source
+  region. `'poi'` (default) keeps the tether at the region's pole of
+  inaccessibility, safe for any rendering style. `'boundary'` attaches at the
+  point where the outgoing ray exits the region's outer polygon ring, so the
+  rendered leader starts on the polygon edge; recommended when your renderer
+  draws shape strokes. Falls back to the POI if no ray-vs-edge intersection is
+  found.
+- `leaderGap` *(`0`)*: visible gap (in the same coordinate units as the label
+  sizes) between the leader tip (`placement.leaderEnd`) and the label's bounding
+  box. The placer inflates the box used to compute `leaderEnd` by this amount on
+  every side, so the leader stops `leaderGap` units short of the rendered text
+  edge. Negative values are clamped to `0`. Set this when you hand raw measured
+  bboxes to the placer and want breathing room between the leader tip and the
+  glyphs; leave at `0` when you already pre-pad sizes for the label-vs-label gap
+  (the same padding then acts as the leader gap automatically).
 
 ## Set Labels: Outside, Next to the Shape {#set-labels-outside-next-to-the-shape}
 
@@ -223,17 +287,40 @@ the largest region that contains it. `place_set_labels` (Rust)/`placeSetLabels`
 boundary, with **no leader line**. The label is adjacent to the thing it names,
 so nothing needs to be drawn to connect them.
 
-::: {.component name="eunoia" #docs-concepts-label-placement-4 props='{"component":"diagram","props":{"sets":{"Mammals":12,"Birds":9,"Nocturnal":7,"Mammals&Birds":1,"Mammals&Nocturnal":4,"Birds&Nocturnal":2,"Mammals&Birds&Nocturnal":0.6},"shape":"circle","setLabels":true,"labelSize":4,"caption":"Set names placed outside their own shapes: each rotates around its circle to the angle with the most free space, and needs no leader line to say what it names. The intersection labels come from placeLabelsForRegions as usual — that is where the leaders are from — and their boxes were handed to the set placer as keep-outs."}}'}
+::: {.component name="eunoia" #docs-concepts-label-placement-4
+props='{"component":"diagram","props":{"sets":{"Mammals":12,"Birds":9,"Nocturnal":7,"Mammals&Birds":1,"Mammals&Nocturnal":4,"Birds&Nocturnal":2,"Mammals&Birds&Nocturnal":0.6},"shape":"circle","setLabels":true,"labelSize":4,"caption":"Set
+names placed outside their own shapes: each rotates around its circle to the
+angle with the most free space, and needs no leader line to say what it names.
+The intersection labels come from placeLabelsForRegions as usual — that is where
+the leaders are from — and their boxes were handed to the set placer as
+keep-outs."}}'}
 
-Set names placed outside their own shapes: each rotates around its circle to the angle with the most free space, and needs no leader line to say what it names. The intersection labels come from placeLabelsForRegions as usual — that is where the leaders are from — and their boxes were handed to the set placer as keep-outs.
+Set names placed outside their own shapes: each rotates around its circle to the
+angle with the most free space, and needs no leader line to say what it names.
+The intersection labels come from placeLabelsForRegions as usual — that is where
+the leaders are from — and their boxes were handed to the set placer as
+keep-outs.
 
 :::
 
 The algorithm is a rotation, in three steps:
 
-1. **Hug.** For a candidate angle, the anchor is cast outward from the shape's own POI until the label box clears that shape's outline by `margin` — and no further. The clearance test uses the box's full footprint, width *and* height, so a wide label on a diagonal can't clip a curving boundary with a corner.
-2. **Rotate.** Sweep the angle over the whole circle and keep the one whose label box has the largest clearance to everything else: the other sets' outlines, the set labels already placed, and any `obstacles` you supply. This is what puts a set buried in a cluster on whichever side happens to be open. Ties — the common case for an isolated set, where every side is equally free — break outward, away from the diagram's centre.
-3. **Guard.** If two labels still overlap after the sweep, the same tangential push the `raycast` policy uses separates them. Its push axis is perpendicular to each label's outward direction, so here "push tangentially" *is* "rotate further around the shape"; each pass re-hugs afterwards so a slid label doesn't creep in along the chord.
+1. **Hug.** For a candidate angle, the anchor is cast outward from the shape's
+   own POI until the label box clears that shape's outline by `margin` — and no
+   further. The clearance test uses the box's full footprint, width *and*
+   height, so a wide label on a diagonal can't clip a curving boundary with a
+   corner.
+2. **Rotate.** Sweep the angle over the whole circle and keep the one whose
+   label box has the largest clearance to everything else: the other sets'
+   outlines, the set labels already placed, and any `obstacles` you supply. This
+   is what puts a set buried in a cluster on whichever side happens to be open.
+   Ties — the common case for an isolated set, where every side is equally free
+   — break outward, away from the diagram's centre.
+3. **Guard.** If two labels still overlap after the sweep, the same tangential
+   push the `raycast` policy uses separates them. Its push axis is perpendicular
+   to each label's outward direction, so here "push tangentially" *is* "rotate
+   further around the shape"; each pass re-hugs afterwards so a slid label
+   doesn't creep in along the chord.
 
 Sets are placed one at a time in descending shape-area order, each seeing the
 ones before it as obstacles, so the result never depends on map iteration order.
@@ -245,7 +332,12 @@ Shape clearance is best-effort: if the gap cannot fit the label, or the
 collision guard moves it, the box can still cross a shape boundary.
 
 ```ts
-import { euler, labelObstacles, placeLabelsForRegions, placeSetLabels } from "@jolars/eunoia";
+import {
+  euler,
+  labelObstacles,
+  placeLabelsForRegions,
+  placeSetLabels,
+} from "@jolars/eunoia";
 
 const layout = euler({ sets, output: "regions" });
 
@@ -270,10 +362,20 @@ pass — the layout carries it directly.
 
 Knobs (defaults in parentheses):
 
-- `margin` *(`0.5 * label_h`)*: gap between the outline and the near edge of the label box. Note this scales with the label's **height**, not its longest side the way the leader-line policies' margin does. There the margin decides how far past the whole diagram a label sits, and scaling with the long side keeps a wide label from crowding the outline. Here the label has to read as *attached* to its shape, and a width-scaled gap would fling a long set name several radii away — the very ambiguity the mode exists to avoid.
-- `angularSteps` *(180, i.e. 2° steps)*: candidate angles per shape. Values under 8 are clamped up; raising it buys finer slot selection at linear cost.
-- `obstacles` *(none)*: extra axis-aligned keep-out boxes. This is the hook for everything eunoia can't see — region quantity labels (build them with `labelObstacles`), a title, a legend.
-- `precision` *(0.01)*: polylabel search precision for the ray origin inside each shape.
+- `margin` *(`0.5 * label_h`)*: gap between the outline and the near edge of the
+  label box. Note this scales with the label's **height**, not its longest side
+  the way the leader-line policies' margin does. There the margin decides how
+  far past the whole diagram a label sits, and scaling with the long side keeps
+  a wide label from crowding the outline. Here the label has to read as
+  *attached* to its shape, and a width-scaled gap would fling a long set name
+  several radii away — the very ambiguity the mode exists to avoid.
+- `angularSteps` *(180, i.e. 2° steps)*: candidate angles per shape. Values
+  under 8 are clamped up; raising it buys finer slot selection at linear cost.
+- `obstacles` *(none)*: extra axis-aligned keep-out boxes. This is the hook for
+  everything eunoia can't see — region quantity labels (build them with
+  `labelObstacles`), a title, a legend.
+- `precision` *(0.01)*: polylabel search precision for the ray origin inside
+  each shape.
 
 Two guarantees worth being precise about. Label boxes are guaranteed not to
 overlap **each other** — that is what the guard pass enforces. Clearance from
@@ -315,7 +417,24 @@ renderer.
 
 A few gotchas worth knowing:
 
-- **Complement region key is the empty string.** When fitting with `complement: N`, the regions map includes a `combination === ""` entry whose pieces are the container minus the union of fitted shapes. Provide a size for `""` if you want to label it; omit it to leave the complement unlabeled.
-- **Canvas extent depends on label sizes.** Use `placementsBbox` (or `placements_bbox` in Rust) to extend your viewBox/canvas to cover exterior labels; without it, exterior anchors land off-screen.
-- **The placer separates labels to non-overlap, not to a visible gap.** If you want breathing room between adjacent labels (and you usually do), pad the sizes you pass in by your desired half-gap on every side, then render text at the original measured size. The two examples above use a 1-user-unit per-side pad for visible spacing. The same padding also shows up as the visible gap between the leader tip (`placement.leaderEnd`) and the rendered text, since `leaderEnd` sits on the padded box edge. If you hand the placer raw measured bboxes instead of pre-padded ones, use `strategy.leaderGap` to introduce the leader-side gap independently; it only affects `leaderEnd`, not label-vs-label separation.
-- **The interior fit-check uses a radial-conservative bound.** It never returns false positives (the inscribed rectangle is always strictly inside the region), but it can return false negatives for highly anisotropic regions. A tighter directional-clearance solver is on the roadmap.
+- **Complement region key is the empty string.** When fitting with
+  `complement: N`, the regions map includes a `combination === ""` entry whose
+  pieces are the container minus the union of fitted shapes. Provide a size for
+  `""` if you want to label it; omit it to leave the complement unlabeled.
+- **Canvas extent depends on label sizes.** Use `placementsBbox` (or
+  `placements_bbox` in Rust) to extend your viewBox/canvas to cover exterior
+  labels; without it, exterior anchors land off-screen.
+- **The placer separates labels to non-overlap, not to a visible gap.** If you
+  want breathing room between adjacent labels (and you usually do), pad the
+  sizes you pass in by your desired half-gap on every side, then render text at
+  the original measured size. The two examples above use a 1-user-unit per-side
+  pad for visible spacing. The same padding also shows up as the visible gap
+  between the leader tip (`placement.leaderEnd`) and the rendered text, since
+  `leaderEnd` sits on the padded box edge. If you hand the placer raw measured
+  bboxes instead of pre-padded ones, use `strategy.leaderGap` to introduce the
+  leader-side gap independently; it only affects `leaderEnd`, not label-vs-label
+  separation.
+- **The interior fit-check uses a radial-conservative bound.** It never returns
+  false positives (the inscribed rectangle is always strictly inside the
+  region), but it can return false negatives for highly anisotropic regions. A
+  tighter directional-clearance solver is on the roadmap.
