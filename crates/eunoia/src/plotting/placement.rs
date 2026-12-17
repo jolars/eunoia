@@ -97,6 +97,8 @@ pub enum PlacementKind {
 #[non_exhaustive]
 pub enum ExteriorPolicy {
     /// Standard straight placement, with an optional clearance margin.
+    /// Without an explicit margin, the placer shortens leaders along their
+    /// existing routes where the label and tip have enough room.
     Automatic { margin: Option<f64> },
     /// Initialized by a deterministic ray from the diagram centroid through
     /// the region's POI; the final exit direction may change to reduce
@@ -250,8 +252,9 @@ pub enum LeaderStrategy {
 }
 
 impl LeaderStrategy {
-    /// Use straight leaders for labels that need exterior placement. Passing
-    /// `None` uses a margin of half the label's larger dimension.
+    /// Use straight leaders for labels that need exterior placement. Pass
+    /// `None` to bring labels closer along their routes where there is room,
+    /// while preserving a minimum leader length and clearance.
     pub fn straight(margin: impl Into<Option<f64>>) -> Self {
         Self::Straight(ExteriorPolicy::Automatic {
             margin: margin.into(),
@@ -260,7 +263,7 @@ impl LeaderStrategy {
 }
 
 impl Default for LeaderStrategy {
-    /// Straight leaders with a proportional margin.
+    /// Straight leaders with automatic clearance.
     fn default() -> Self {
         Self::straight(None)
     }
@@ -295,7 +298,7 @@ pub struct PlacementStrategy {
 
 impl Default for PlacementStrategy {
     /// [`LeaderStrategy::default`] (straight leaders with
-    /// a proportional margin), `precision = 0.01`, POI tether (the rendered
+    /// automatic clearance), `precision = 0.01`, POI tether (the rendered
     /// leader runs from the region's POI to the exterior anchor — safe for
     /// any rendering style), and `leader_gap = 0.0`.
     fn default() -> Self {
@@ -2743,8 +2746,8 @@ mod tests {
         let tether = p.tether.expect("exterior placement should have a tether");
         assert!((tether.x() - 5.0).abs() < 0.5);
         assert!((tether.y() - 5.0).abs() < 0.5);
-        // Anchor should be far above the bbox top (y = 10) by margin + half-h.
-        let margin = 0.5 * 20.0;
+        // The label clears the bbox top (y = 10) by the automatic clearance.
+        let margin = 0.15;
         let half_h = 10.0;
         assert!(
             p.anchor.y() >= 10.0 + margin + half_h - 1e-6,
@@ -2910,19 +2913,12 @@ mod tests {
             .remove("A")
             .expect("A placed");
 
-        let le0 = base.leader_end.expect("leader_end");
-        let le1 = gapped.leader_end.expect("leader_end");
-        // Direction of the perpendicular leader (anchor above POI) is +y,
-        // so the gapped endpoint sits `gap` units below the base endpoint.
-        assert!((le0.x() - le1.x()).abs() < 1e-6);
-        assert!(
-            (le0.y() - le1.y() - gap).abs() < 1e-6,
-            "gapped leader_end should sit `gap` units before the raw edge: \
-             base.y = {}, gapped.y = {}, gap = {}",
-            le0.y(),
-            le1.y(),
-            gap,
-        );
+        for (placement, gap) in [(base, 0.0), (gapped, gap)] {
+            let end = placement.leader_end.expect("leader_end");
+            let raw_edge = placement.anchor.y() - h / 2.0;
+            assert!((end.x() - placement.anchor.x()).abs() < 1e-6);
+            assert!((raw_edge - end.y() - gap).abs() < 1e-6);
+        }
     }
 
     #[test]
@@ -2994,9 +2990,9 @@ mod tests {
         let p = placements.get("A").expect("A should be placed");
         assert_eq!(p.kind, PlacementKind::ExteriorRaycast);
 
-        // Container is (-45, -45)-(55, 55). Anchor must clear that by
-        // margin (= 0.5 * max(50, 50) = 25) plus half the label dimension.
-        let margin = 25.0;
+        // Container is (-45, -45)-(55, 55). Check clearance both at the
+        // label edge and at the leader tip.
+        let margin = 1.5;
         let half = 25.0;
         let outside_top = p.anchor.y() >= 55.0 + margin + half - 1e-6;
         let outside_bottom = p.anchor.y() <= -45.0 - margin - half + 1e-6;
@@ -3007,6 +3003,8 @@ mod tests {
             "anchor {:?} not outside container + margin",
             p.anchor
         );
+        let end = p.leader_end.unwrap();
+        assert!((end.x() - 5.0).abs().max((end.y() - 5.0).abs()) >= 51.5 - 1e-6);
     }
 
     #[test]
@@ -3226,9 +3224,9 @@ mod tests {
         let regions = single_region(&["A"], vec![axis_aligned_square_piece(10.0)]);
         let mut sizes = HashMap::new();
         sizes.insert("A".to_string(), (20.0, 20.0));
-        let placements = place_labels(&regions, &sizes, None, &PlacementStrategy::default());
+        let strategy = PlacementStrategy::default().leader(LeaderStrategy::straight(10.0));
+        let placements = place_labels(&regions, &sizes, None, &strategy);
         let p = placements.get("A").unwrap();
-        // Same expected anchor as test_strict_raycast_exterior_fallback:
         // POI ≈ (5, 5), isotropic tiebreak → +y, anchor.y ≥ bbox_top (10)
         // + margin (10) + half_h (10) = 30. The tangent-push resolution
         // must not perturb a single exterior label.
@@ -3382,7 +3380,8 @@ mod tests {
         // returned by the SAT check — strictly tighter than the AABB.
         let mut sizes = HashMap::new();
         sizes.insert("B".to_string(), (10.0, 10.0));
-        let placements = place_labels(&regions, &sizes, None, &PlacementStrategy::default());
+        let strategy = PlacementStrategy::default().leader(LeaderStrategy::straight(5.0));
+        let placements = place_labels(&regions, &sizes, None, &strategy);
         let p = placements.get("B").expect("B should be placed");
         assert_eq!(p.kind, PlacementKind::ExteriorRaycast);
 
@@ -4475,16 +4474,24 @@ mod tests {
     }
 
     #[test]
-    fn test_default_straight_keeps_raycast_placements() {
+    fn test_default_straight_shortens_leaders_along_the_raycast_route() {
         let regions = single_region(&["A"], vec![axis_aligned_square_piece(10.0)]);
         let mut sizes = HashMap::new();
         sizes.insert("A".to_string(), (20.0, 20.0));
-        let p = place_labels(&regions, &sizes, None, &PlacementStrategy::default());
-        assert_eq!(p.get("A").unwrap().kind, PlacementKind::ExteriorRaycast);
-        let legacy = PlacementStrategy::default().leader(LeaderStrategy::Straight(
-            ExteriorPolicy::Raycast { margin: None },
-        ));
-        assert_eq!(p, place_labels(&regions, &sizes, None, &legacy));
+        let strategy = PlacementStrategy::default().tether(TetherSource::Boundary);
+        let compact = &place_labels(&regions, &sizes, None, &strategy)["A"];
+        let fixed = &place_labels(
+            &regions,
+            &sizes,
+            None,
+            &strategy.leader(LeaderStrategy::straight(10.0)),
+        )["A"];
+        assert_eq!(compact.kind, PlacementKind::ExteriorRaycast);
+        assert_eq!(compact.tether, fixed.tether);
+        assert_eq!(compact.anchor.x(), fixed.anchor.x());
+        let end = compact.leader_end.unwrap();
+        assert!((end.y() - compact.tether.unwrap().y() - 0.45).abs() < 1e-6);
+        assert!(compact.anchor.y() < fixed.anchor.y());
     }
 
     // Four tiny regions at the corners of a 12×12 area; each label is far too

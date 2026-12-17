@@ -373,8 +373,9 @@ export type LeaderStrategy =
        */
       placement?: ExteriorPolicyName;
       /**
-       * Clearance from the diagram or container. The standard straight
-       * strategy defaults to half the label's larger dimension.
+       * Clearance from the diagram or container. Omit for automatic clearance
+       * that brings labels closer where the leader can stay long enough and
+       * the label and tip have room.
        */
       margin?: number;
       /**

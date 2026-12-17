@@ -190,7 +190,10 @@ fn gallery_straight_leaders_clear_foreign_regions_and_labels() {
             .unwrap()
             > 10.0
     );
-    for policy in policies() {
+    for policy in policies()
+        .into_iter()
+        .chain([ExteriorPolicy::Automatic { margin: None }])
+    {
         for tether in [TetherSource::Poi, TetherSource::Boundary] {
             let strategy = PlacementStrategy::default()
                 .leader(LeaderStrategy::Straight(policy))
@@ -400,15 +403,38 @@ fn gallery_placement_is_independent_of_map_insertion_order() {
 }
 
 #[test]
-fn an_already_clear_leader_keeps_its_original_anchor() {
-    let regions = RegionPolygons::from_map(HashMap::from([(
-        Combination::new(&["A"]),
-        vec![rectangle(0., 0., 2., 2.)],
-    )]));
-    let sizes = HashMap::from([("A".into(), (4.0, 2.0))]);
-    let result = place_labels(&regions, &sizes, None, &PlacementStrategy::default());
-    assert_eq!(result["A"].kind, PlacementKind::ExteriorRaycast);
-    assert_eq!(result["A"].anchor, Point::new(1.0, 5.0));
+fn compact_leader_tip_clears_the_neighboring_outline() {
+    let foreign = Combination::new(&["B"]);
+    let neighbor = rectangle(4.0, -2.0, 2.0, 4.0);
+    let bounds = Rectangle::new(Point::new(0.0, 0.0), 100.0, 100.0);
+    let tether = Point::new(0.0, 0.0);
+    let anchor = Point::new(14.0, 0.0);
+    let mut entries = [ExteriorEntry {
+        key: "A".to_string(),
+        combo: Combination::new(&["A"]),
+        anchor,
+        home: anchor,
+        poi: Point::new(-1.0, 0.0),
+        direction: (1.0, 0.0),
+        margin: 1.0,
+        w: 2.0,
+        h: 2.0,
+    }];
+    let mut leaders = [(tether, Point::new(9.0, 0.0))];
+    let mut boxes = [label_box(&anchor, 2.0, 2.0)];
+    compact_straight_leaders(
+        &mut entries,
+        &mut boxes,
+        &mut leaders,
+        &[],
+        &[obstacle(&foreign, &neighbor)],
+        &bounds,
+        true,
+    );
+    // The label box would clear the region at the minimum leader length,
+    // but that would put the tip inside B. Leave clearance at the tip too.
+    assert_eq!(leaders[0], (tether, Point::new(7.5, 0.0)));
+    assert_eq!(entries[0].anchor, Point::new(12.5, 0.0));
 }
 
 #[test]

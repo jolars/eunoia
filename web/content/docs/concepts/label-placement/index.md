@@ -206,8 +206,9 @@ Interior only shows labels whose boxes fit.
 
 Placement controls:
 
-- `leader.margin`: clearance for exterior labels. Straight leaders default to
-  half the label's larger dimension.
+- `leader.margin`: clearance for exterior labels, in diagram units. Omit it
+  for automatic spacing. Straight leaders bring labels closer along their routes
+  when the leader can stay long enough and the label and tip have room.
 - `precision` *(0.01)*: polylabel-style search precision for the interior
   fit-check; smaller is more accurate, costlier.
 - `tether` *(`'poi'`)*: where the exterior leader tether attaches on the source

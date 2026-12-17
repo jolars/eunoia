@@ -276,6 +276,119 @@ pub(super) fn refine_straight_leaders(
         leaders[i] = best_leader;
         entries[i].anchor = best_anchor;
     }
+
+    if matches!(
+        strategy.leader,
+        LeaderStrategy::Straight(ExteriorPolicy::Automatic { margin: None })
+    ) {
+        compact_straight_leaders(
+            entries,
+            &mut boxes,
+            &mut leaders,
+            interior_boxes,
+            &obstacles,
+            bbox,
+            search_nearby,
+        );
+    }
+}
+
+fn compact_straight_leaders(
+    entries: &mut [ExteriorEntry],
+    boxes: &mut [InteriorAabb],
+    leaders: &mut [(Point, Point)],
+    interior_boxes: &[InteriorAabb],
+    obstacles: &[Obstacle<'_>],
+    bbox: &Rectangle,
+    has_silhouette: bool,
+) {
+    let bounds = label_box(bbox.center(), bbox.width(), bbox.height());
+    // Fitted regions may extend past a complement container.
+    let envelope = obstacles.iter().fold(bounds, |a, o| InteriorAabb {
+        xmin: a.xmin.min(o.bounds.xmin),
+        ymin: a.ymin.min(o.bounds.ymin),
+        xmax: a.xmax.max(o.bounds.xmax),
+        ymax: a.ymax.max(o.bounds.ymax),
+    });
+    let extent = (envelope.xmax - envelope.xmin).max(envelope.ymax - envelope.ymin);
+    if !extent.is_finite() || extent <= 0.0 {
+        return;
+    }
+    let epsilon = 1e-8 * extent;
+    let clearance = 0.015 * extent;
+    let label_gap = 0.005 * extent;
+    // Leave room for the outline stroke that may cover the leader at its tether.
+    let min_length = 0.045 * extent;
+    let min_saving = 0.015 * extent;
+
+    for (i, entry) in entries.iter_mut().enumerate() {
+        let (start, end) = leaders[i];
+        let length = distance(start, end);
+        if !length.is_finite() || length < min_length + min_saving || end == entry.anchor {
+            continue;
+        }
+        let dx = (end.x() - start.x()) / length;
+        let dy = (end.y() - start.y()) / length;
+        const MAX_SAMPLES: u32 = 400;
+        let step = (0.0025 * extent).max(length / f64::from(MAX_SAMPLES));
+        for sample in 0..MAX_SAMPLES {
+            let remaining = min_length + f64::from(sample) * step;
+            let saving = length - remaining;
+            if saving < min_saving {
+                break;
+            }
+            // A prefix of the existing leader preserves the tether and cannot
+            // introduce a new outline or leader crossing.
+            let anchor = Point::new(
+                entry.anchor.x() - saving * dx,
+                entry.anchor.y() - saving * dy,
+            );
+            let tip = Point::new(start.x() + remaining * dx, start.y() + remaining * dy);
+            let leader = (start, tip);
+            let padded = label_box(
+                &anchor,
+                entry.w + 2.0 * clearance,
+                entry.h + 2.0 * clearance,
+            );
+            let tip_neighborhood = label_box(&tip, 2.0 * clearance, 2.0 * clearance);
+            let hits_diagram = (!has_silhouette
+                && (boxes_overlap(&tip_neighborhood, &bounds, epsilon)
+                    || boxes_overlap(&padded, &bounds, epsilon)))
+                || obstacles.iter().any(|o| {
+                    (boxes_overlap(&tip_neighborhood, &o.bounds, epsilon)
+                        && signed_clearance(tip.x(), tip.y(), o.piece) > -clearance)
+                        || box_hits_piece(&padded, o, epsilon)
+                });
+            if hits_diagram {
+                continue;
+            }
+            let padded = label_box(
+                &anchor,
+                entry.w + 2.0 * label_gap,
+                entry.h + 2.0 * label_gap,
+            );
+            let other_boxes = boxes
+                .iter()
+                .enumerate()
+                .filter(|&(j, _)| j != i)
+                .map(|(_, b)| b);
+            if interior_boxes
+                .iter()
+                .chain(other_boxes)
+                .any(|b| boxes_overlap(&padded, b, epsilon) || leader_hits_box(leader, b, 0.0))
+                || leaders
+                    .iter()
+                    .enumerate()
+                    .any(|(j, &other)| j != i && leader_hits_box(other, &padded, 0.0))
+            {
+                continue;
+            }
+            entry.anchor = anchor;
+            boxes[i] = label_box(&anchor, entry.w, entry.h);
+            leaders[i] = leader;
+            break;
+        }
+    }
 }
 
 fn distance(a: Point, b: Point) -> f64 {
