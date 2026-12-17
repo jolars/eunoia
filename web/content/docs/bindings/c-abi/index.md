@@ -6,39 +6,38 @@ Go (cgo), C/C++, or Zig. Hosts with a native Rust-binding framework (JavaScript
 via wasm-bindgen, Python via PyO3, R via extendr) bind the core directly and
 never touch this surface.
 
-The boundary is deliberately tiny: a diagram spec is an irregular, string-keyed,
-variable-length payload, so rather than marshal bespoke C structs, **every call
-passes a JSON string and receives a JSON string**. There are only five exported
-symbols. [`Eunoia.jl`](https://github.com/jolars/Eunoia.jl) is the reference
-consumer; the Rust source (`crates/eunoia-capi/src/lib.rs`) is authoritative.
+Diagram and placement calls pass a JSON string and receive a JSON string.
+[`Eunoia.jl`](https://github.com/jolars/Eunoia.jl) is the reference consumer.
+The Rust source (`crates/eunoia-capi/src/lib.rs`) defines the ABI.
 
 ## The Contract in One Paragraph {#the-contract-in-one-paragraph}
 
 Build a JSON request, hand its NUL-terminated bytes to one of the entry points,
-and read back a freshly allocated JSON string. Every response is an envelope:
-branch on the boolean `ok`. On success the payload fields sit next to
-`"ok": true`; on failure you get `{"ok": false, "error": "<message>"}`. A panic
-in the core is caught and reported as an `error` envelope—it never unwinds
-across the boundary. Every returned pointer is owned by the caller and must be
-released exactly once with `eunoia_free`.
+and read back a freshly allocated JSON string. Check the boolean `ok` in the
+response. On success the payload fields sit next to `"ok": true`. On failure
+the response contains `"ok": false` and an `error` message. The JSON endpoints
+also catch panics from the core and return them as errors. Release every
+returned string exactly once with `eunoia_free`.
 
 ## Exported Symbols {#exported-symbols}
 
-All eight are `extern "C"`. Strings are NUL-terminated UTF-8.
+All symbols use the C calling convention. Strings are NUL-terminated UTF-8.
 
   | Symbol                    | C signature                                   | Returns                         |
   | ------------------------- | --------------------------------------------- | ------------------------------- |
   | `eunoia_euler`            | `char *eunoia_euler(const char *)`            | fitted Euler layout envelope    |
+  | `eunoia_euler_initial_only` | `char *eunoia_euler_initial_only(const char *)` | initial Euler layout envelope |
+  | `eunoia_record_trajectory` | `char *eunoia_record_trajectory(const char *)` | fitter trajectory envelope |
   | `eunoia_venn`             | `char *eunoia_venn(const char *)`             | canonical Venn layout envelope  |
   | `eunoia_place_labels`     | `char *eunoia_place_labels(const char *)`     | label/leader placement envelope |
+  | `eunoia_label_boxes`      | `char *eunoia_label_boxes(const char *)`       | label obstacle boxes envelope   |
   | `eunoia_place_set_labels` | `char *eunoia_place_set_labels(const char *)` | exterior set-label envelope     |
   | `eunoia_place_glyphs`     | `char *eunoia_place_glyphs(const char *)`     | glyph placement envelope        |
   | `eunoia_place_glyph_boxes`| `char *eunoia_place_glyph_boxes(const char *)`| member-label box envelope       |
   | `eunoia_version`          | `char *eunoia_version(void)`                  | crate version string            |
   | `eunoia_free`             | `void eunoia_free(char *)`                    | —                               |
 
-There is no generated C header today—declare the eight prototypes yourself from
-the table above.
+Use the C signatures above to declare the functions you call.
 
 ## Building the Library {#building-the-library}
 
@@ -89,7 +88,9 @@ front (a bad token errors regardless of the other inputs):
   | `loss`                              | string  | `sum_squared`, `sum_absolute`, `sum_absolute_region_error`, `sum_squared_region_error`, `max_absolute`, `max_squared`, `root_mean_squared`, `stress`, `diag_error`, `log_sum_absolute`, and the six `smooth_*` variants. |
   | `loss_eps`                          | number  | Smoothing `eps` for the `smooth_*` losses (default `1e-3`); ignored otherwise.                                                                                                                                           |
   | `optimizer`                         | string  | `levenberg_marquardt`, `bounded_levenberg_marquardt`, `lbfgs`, `nelder_mead`, `mads`, `cmaes`, `cmaes_lm`, `cmaes_bounded_lm`.                                                                                                                          |
+  | `optimizer_pool`                    | array of strings | Final-stage optimizers to cycle through across restarts. Accepts the same tokens as `optimizer`. |
   | `mds_solver`                        | string  | `lbfgs`, `levenberg_marquardt`.                                                                                                                                                                                          |
+  | `mds_solver_pool`                   | array of strings | Initial-layout solvers to cycle through across restarts. Accepts the same tokens as `mds_solver`. |
   | `initial_sampler`                   | string  | `uniform`, `latin_hypercube`.                                                                                                                                                                                            |
   | `n_restarts`                        | integer | Random restarts of the two-phase fit; lowest loss kept.                                                                                                                                                                  |
   | `cmaes_fallback_threshold`          | number  | Loss above which the CMA-ES escape kicks in.                                                                                                                                                                             |
@@ -108,6 +109,10 @@ The default optimizer for shapes with analytic gradients is `cmaes_bounded_lm`,
 which uses bounded Levenberg-Marquardt for its retry and polishing stages.
 The old tokens `trf` and `cmaes_trf` remain accepted as deprecated synonyms for
 `bounded_levenberg_marquardt` and `cmaes_bounded_lm`, respectively.
+
+Each pool takes precedence over its corresponding single solver field. A fit
+with an empty pool returns an error. Repeating a token assigns that solver more
+restarts per cycle.
 
 For final-layout unbounded LM stages, `tolerance` sets the relative model-reduction
 threshold (default `1e-3`), and `ftol` overrides it. The test checks both actual and
@@ -151,6 +156,28 @@ Success response (abridged):
 - `metrics` maps are keyed by combination string (always exclusive form). See [Goodness of Fit](../../concepts/goodness-of-fit/index.md).
 - `plot_data` carries renderable geometry: every coordinate is an `[x, y]` pair, region keys are combination strings, set keys are set names. `set_anchor_regions` pairs a set's label with the region it anchored to (by key, so renderers needn't compare floats); sets that fell back to the whole-shape pole are omitted.
 - `container` (`{x, y, width, height}`) is present only when the request set `complement`.
+
+## `eunoia_euler_initial_only` {#eunoia_euler_initial_only}
+
+Returns an Euler layout from the MDS initialization stage. Use the same
+request and response format as [`eunoia_euler`](#eunoia_euler). This endpoint
+skips the final area optimization.
+
+## `eunoia_record_trajectory` {#eunoia_record_trajectory}
+
+Records one Euler fit for diagnostics or animation. Use the
+[`eunoia_euler`](#eunoia_euler) request format with `sets`, `shape`,
+`input_type`, and `max_sets`. The seed defaults to `0`. Use `max_iterations`,
+`tolerance`, `xtol`, `ftol`, and `gtol` to tune the final stage. Recording
+uses Levenberg-Marquardt, reports sum-squared region-area loss, and skips
+layout normalization and packing. Requests with a complement return an
+error. Rotated rectangles lack the gradients needed to refine the final
+layout in this diagnostic path.
+
+The success response contains `shape` and a `frames` array in playback order.
+Each frame contains `stage` (`"init"`, `"mds"`, or `"final"`), `iteration`
+within the stage, `cost`, and `shapes`. Each shape uses the tagged geometry
+and set label from the Euler layout format. Frames omit `label_anchor`.
 
 ## `eunoia_venn` {#eunoia_venn}
 
@@ -232,6 +259,19 @@ success payload is a `placements` map:
 `exterior_elbow`, `exterior_matched`, or `unknown` (forward-compat). `tether`,
 `leader_end`, and `leader_waypoints` appear only for exterior placements that
 need a leader line.
+
+## `eunoia_label_boxes` {#eunoia_label_boxes}
+
+Converts measured labels into rectangular obstacles for glyph placement. Pass
+the `placements` object from [`eunoia_place_labels`](#eunoia_place_labels),
+the corresponding `sizes` map, and optional `padding` in diagram units.
+Each box uses its placement's `anchor` as the center. Positive padding
+expands the box on all four sides. The default is zero.
+
+The success response contains a `boxes` array of `{x, y, width, height}`
+objects in combination key order. Only placements with a matching,
+positive measured width and height produce boxes. Pass this array as
+`options.obstacles` to either glyph-placement endpoint.
 
 ## `eunoia_place_set_labels` {#eunoia_place_set_labels}
 
@@ -430,12 +470,9 @@ order, so serialization is deterministic.
 
 ## Memory Ownership {#memory-ownership}
 
-Every `char *` returned by `eunoia_euler`, `eunoia_venn`, `eunoia_place_labels`,
-`eunoia_place_set_labels`, `eunoia_place_glyphs`, `eunoia_place_glyph_boxes`,
-and `eunoia_version` is heap-allocated by Rust and **owned by the caller**. Hand
-it back to `eunoia_free` exactly once. Do not free it with the host's `free()`,
-do not free it twice, and do not read it after freeing—each is undefined
-behavior. Passing `NULL` to `eunoia_free` is safe.
+The caller owns every `char *` returned by the library, including the version
+string and JSON error responses. Release each pointer exactly once with
+`eunoia_free` after the last read. Passing `NULL` to `eunoia_free` is safe.
 
 ## Errors {#errors}
 

@@ -154,8 +154,12 @@ same change:
 4. TypeScript wrapper and declarations under `ts/`.
 5. The matching bindings documentation under `web/content/docs/bindings/`.
 
-Do not assume serde exposes a new core enum through the C API; those mappings
-are deliberately manual.
+When changing the public Rust fitting or plotting API, check the C ABI for
+matching entry points, request and response fields, defaults, and enum tokens.
+Update the C ABI contract and tests alongside the implementation. The
+snake_case token mappings are maintained by hand. Keep existing symbols,
+fields, and tokens compatible, and leave internal `corpus` controls out of the
+public bindings.
 
 The npm package publicly exports `.`, `./svg`, `./web`, and `./trajectory`. The
 raw wasm-bindgen module is runtime backing and is intentionally absent from the

@@ -14,7 +14,7 @@ workspace = true
 
 [lib]
 # Produces `libeunoia_capi.{so,dylib}` / `eunoia_capi.dll`. The Julia package
-# loads this by name via `Libdl`/`ccall` (see `julia/Eunoia`). `staticlib` is
+# loads this by name via `Libdl`/`ccall` (see `Eunoia.jl`). `staticlib` is
 # kept so the same surface can be linked into other native consumers later.
 name = "eunoia_capi"
 crate-type = ["cdylib", "staticlib"]

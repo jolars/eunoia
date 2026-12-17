@@ -1,10 +1,10 @@
-//! C ABI bindings for eunoia, backing the Julia package (`julia/Eunoia`).
+//! C ABI bindings for eunoia, backing the Julia package (`Eunoia.jl`).
 //!
 //! # Design: JSON in, JSON out
 //!
 //! A diagram spec is an irregular, string-keyed, variable-length payload (set
 //! names, intersections, optional complement) and the output is a
-//! variable-length list of one of four shape types. Marshalling that as flat C
+//! variable-length list of one of five shape types. Marshalling that as flat C
 //! structs would mean a bespoke layout plus manual length bookkeeping on both
 //! sides. Instead the boundary is deliberately tiny: callers pass a JSON string
 //! and receive a JSON string. The same choice the WASM layer already makes
@@ -13,6 +13,10 @@
 //! Exported symbols (all `extern "C"`):
 //!
 //! - `eunoia_euler(*const c_char) -> *mut c_char` — fit a diagram.
+//! - `eunoia_euler_initial_only(*const c_char) -> *mut c_char` — fit an Euler
+//!   layout through the MDS stage.
+//! - `eunoia_record_trajectory(*const c_char) -> *mut c_char` — record the
+//!   fit stages for a single Euler attempt.
 //! - `eunoia_venn(*const c_char) -> *mut c_char` — canonical Venn layout.
 //! - `eunoia_place_labels(*const c_char) -> *mut c_char` — resolve
 //!   collision-aware label positions (and leader-line geometry) for region
@@ -129,9 +133,13 @@ struct EulerInput {
     /// `Optimizer` variant (snake_case, e.g. `"cmaes_bounded_lm"`).
     #[serde(default)]
     optimizer: Option<String>,
+    #[serde(default)]
+    optimizer_pool: Option<Vec<String>>,
     /// `MdsSolver` variant for the initial layout (snake_case).
     #[serde(default)]
     mds_solver: Option<String>,
+    #[serde(default)]
+    mds_solver_pool: Option<Vec<String>>,
     /// `InitialSampler` variant (snake_case).
     #[serde(default)]
     initial_sampler: Option<String>,
@@ -200,7 +208,7 @@ impl From<Point> for PointOut {
     }
 }
 
-/// Tagged union of the four fittable shapes. `label_anchor` is the per-set
+/// Tagged union of the five fittable shapes. `label_anchor` is the per-set
 /// pole-of-inaccessibility label position (`PlotData::set_anchors`), falling
 /// back to the shape centroid when the set had no dedicated anchor.
 #[derive(Serialize)]
@@ -211,7 +219,8 @@ enum ShapeOut {
         x: f64,
         y: f64,
         radius: f64,
-        label_anchor: PointOut,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        label_anchor: Option<PointOut>,
     },
     Ellipse {
         label: String,
@@ -220,14 +229,16 @@ enum ShapeOut {
         semi_major: f64,
         semi_minor: f64,
         rotation: f64,
-        label_anchor: PointOut,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        label_anchor: Option<PointOut>,
     },
     Square {
         label: String,
         x: f64,
         y: f64,
         side: f64,
-        label_anchor: PointOut,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        label_anchor: Option<PointOut>,
     },
     Rectangle {
         label: String,
@@ -235,7 +246,8 @@ enum ShapeOut {
         y: f64,
         width: f64,
         height: f64,
-        label_anchor: PointOut,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        label_anchor: Option<PointOut>,
     },
     #[serde(rename = "rotated_rectangle")]
     RotatedRectangle {
@@ -245,7 +257,8 @@ enum ShapeOut {
         width: f64,
         height: f64,
         rotation: f64,
-        label_anchor: PointOut,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        label_anchor: Option<PointOut>,
     },
 }
 
@@ -323,11 +336,11 @@ struct OkResponse<T> {
 /// Per-shape conversion to the tagged output variant. Implementing this is the
 /// only shape-specific code; everything downstream is generic over `S`.
 trait ToShapeOut {
-    fn to_shape_out(&self, label: String, anchor: PointOut) -> ShapeOut;
+    fn to_shape_out(&self, label: String, anchor: Option<PointOut>) -> ShapeOut;
 }
 
 impl ToShapeOut for Circle {
-    fn to_shape_out(&self, label: String, anchor: PointOut) -> ShapeOut {
+    fn to_shape_out(&self, label: String, anchor: Option<PointOut>) -> ShapeOut {
         let c = self.center();
         ShapeOut::Circle {
             label,
@@ -340,7 +353,7 @@ impl ToShapeOut for Circle {
 }
 
 impl ToShapeOut for Ellipse {
-    fn to_shape_out(&self, label: String, anchor: PointOut) -> ShapeOut {
+    fn to_shape_out(&self, label: String, anchor: Option<PointOut>) -> ShapeOut {
         let c = self.center();
         ShapeOut::Ellipse {
             label,
@@ -355,7 +368,7 @@ impl ToShapeOut for Ellipse {
 }
 
 impl ToShapeOut for Square {
-    fn to_shape_out(&self, label: String, anchor: PointOut) -> ShapeOut {
+    fn to_shape_out(&self, label: String, anchor: Option<PointOut>) -> ShapeOut {
         let c = self.center();
         ShapeOut::Square {
             label,
@@ -368,7 +381,7 @@ impl ToShapeOut for Square {
 }
 
 impl ToShapeOut for Rectangle {
-    fn to_shape_out(&self, label: String, anchor: PointOut) -> ShapeOut {
+    fn to_shape_out(&self, label: String, anchor: Option<PointOut>) -> ShapeOut {
         let c = self.center();
         ShapeOut::Rectangle {
             label,
@@ -382,7 +395,7 @@ impl ToShapeOut for Rectangle {
 }
 
 impl ToShapeOut for RotatedRectangle {
-    fn to_shape_out(&self, label: String, anchor: PointOut) -> ShapeOut {
+    fn to_shape_out(&self, label: String, anchor: Option<PointOut>) -> ShapeOut {
         let c = self.center();
         ShapeOut::RotatedRectangle {
             label,
@@ -475,7 +488,7 @@ where
         .filter_map(|name| {
             layout.shape_for_set(name).map(|s| {
                 let anchor = anchors.get(name).copied().unwrap_or_else(|| s.centroid());
-                s.to_shape_out(name.clone(), anchor.into())
+                s.to_shape_out(name.clone(), Some(anchor.into()))
             })
         })
         .collect();
@@ -651,14 +664,13 @@ fn parse_initial_sampler(name: &str) -> Result<InitialSampler, String> {
     }
 }
 
-/// Resolved, validated fitting knobs (capi-side; not a core type). Built once in
-/// `euler_impl` and applied to a freshly constructed `Fitter` in [`fit`].
+/// Resolved fitting options shared by the Euler layout and recording endpoints.
 struct FitConfig {
     seed: Option<u64>,
     loss: Option<LossType>,
     n_restarts: Option<usize>,
-    optimizer: Option<Optimizer>,
-    mds_solver: Option<MdsSolver>,
+    optimizer_pool: Option<Vec<Optimizer>>,
+    mds_solver_pool: Option<Vec<MdsSolver>>,
     initial_sampler: Option<InitialSampler>,
     cmaes_fallback_threshold: Option<f64>,
     max_iterations: Option<usize>,
@@ -673,6 +685,16 @@ impl FitConfig {
     /// Parse and validate every enum string up front so a bad value surfaces
     /// regardless of the requested shape and each string is parsed exactly once.
     fn from_input(input: &EulerInput) -> Result<Self, String> {
+        let optimizer = input
+            .optimizer
+            .as_deref()
+            .map(parse_optimizer)
+            .transpose()?;
+        let mds_solver = input
+            .mds_solver
+            .as_deref()
+            .map(parse_mds_solver)
+            .transpose()?;
         Ok(Self {
             seed: input.seed,
             loss: input
@@ -681,16 +703,26 @@ impl FitConfig {
                 .map(|s| parse_loss(s, input.loss_eps))
                 .transpose()?,
             n_restarts: input.n_restarts,
-            optimizer: input
-                .optimizer
-                .as_deref()
-                .map(parse_optimizer)
-                .transpose()?,
-            mds_solver: input
-                .mds_solver
-                .as_deref()
-                .map(parse_mds_solver)
-                .transpose()?,
+            optimizer_pool: input
+                .optimizer_pool
+                .as_ref()
+                .map(|pool| {
+                    pool.iter()
+                        .map(|name| parse_optimizer(name))
+                        .collect::<Result<_, _>>()
+                })
+                .transpose()?
+                .or_else(|| optimizer.map(|solver| vec![solver])),
+            mds_solver_pool: input
+                .mds_solver_pool
+                .as_ref()
+                .map(|pool| {
+                    pool.iter()
+                        .map(|name| parse_mds_solver(name))
+                        .collect::<Result<_, _>>()
+                })
+                .transpose()?
+                .or_else(|| mds_solver.map(|solver| vec![solver])),
             initial_sampler: input
                 .initial_sampler
                 .as_deref()
@@ -705,60 +737,54 @@ impl FitConfig {
             jobs: input.jobs,
         })
     }
-}
 
-fn fit<S>(spec: &DiagramSpec, cfg: &FitConfig) -> Result<Layout<S>, String>
-where
-    S: DiagramShape + Copy + 'static,
-{
-    let mut fitter = Fitter::<S>::new(spec);
-    if let Some(s) = cfg.seed {
-        fitter = fitter.seed(s);
+    fn into_fitter<S: DiagramShape + Copy + 'static>(self, spec: &DiagramSpec) -> Fitter<'_, S> {
+        let mut fitter = Fitter::<S>::new(spec);
+        if let Some(s) = self.seed {
+            fitter = fitter.seed(s);
+        }
+        if let Some(l) = self.loss {
+            fitter = fitter.loss_type(l);
+        }
+        if let Some(n) = self.n_restarts {
+            fitter = fitter.n_restarts(n);
+        }
+        if let Some(pool) = self.optimizer_pool {
+            fitter = fitter.optimizer_pool(pool);
+        }
+        if let Some(pool) = self.mds_solver_pool {
+            fitter = fitter.initial_solver_pool(pool);
+        }
+        if let Some(s) = self.initial_sampler {
+            fitter = fitter.initial_sampler(s);
+        }
+        if let Some(t) = self.cmaes_fallback_threshold {
+            fitter = fitter.cmaes_fallback_threshold(t);
+        }
+        if let Some(i) = self.max_iterations {
+            fitter = fitter.max_iterations(i);
+        }
+        if let Some(t) = self.tolerance {
+            fitter = fitter.tolerance(t);
+        }
+        if let Some(x) = self.xtol {
+            fitter = fitter.xtol(x);
+        }
+        if let Some(f) = self.ftol {
+            fitter = fitter.ftol(f);
+        }
+        if let Some(g) = self.gtol {
+            fitter = fitter.gtol(g);
+        }
+        if let Some(j) = self.jobs {
+            fitter = fitter.jobs(j);
+        }
+        fitter
     }
-    if let Some(l) = cfg.loss {
-        fitter = fitter.loss_type(l);
-    }
-    if let Some(n) = cfg.n_restarts {
-        fitter = fitter.n_restarts(n);
-    }
-    if let Some(o) = cfg.optimizer {
-        fitter = fitter.optimizer(o);
-    }
-    if let Some(m) = cfg.mds_solver {
-        fitter = fitter.initial_solver(m);
-    }
-    if let Some(s) = cfg.initial_sampler {
-        fitter = fitter.initial_sampler(s);
-    }
-    if let Some(t) = cfg.cmaes_fallback_threshold {
-        fitter = fitter.cmaes_fallback_threshold(t);
-    }
-    if let Some(i) = cfg.max_iterations {
-        fitter = fitter.max_iterations(i);
-    }
-    if let Some(t) = cfg.tolerance {
-        fitter = fitter.tolerance(t);
-    }
-    if let Some(x) = cfg.xtol {
-        fitter = fitter.xtol(x);
-    }
-    if let Some(f) = cfg.ftol {
-        fitter = fitter.ftol(f);
-    }
-    if let Some(g) = cfg.gtol {
-        fitter = fitter.gtol(g);
-    }
-    if let Some(j) = cfg.jobs {
-        fitter = fitter.jobs(j);
-    }
-    fitter
-        .fit()
-        .map_err(|e| format!("failed to fit diagram: {e}"))
 }
 
 /// Build the `PlotOptions` for `layout.plot_data`, applying only the knobs the
-/// caller set (mirroring `fit`'s `if let Some(..)` shape) so omitted fields keep
-/// the `PlotOptions::default()` values.
+/// caller set so omitted fields keep the `PlotOptions::default()` values.
 fn plot_options_from_input(input: &EulerInput) -> PlotOptions {
     let mut opts = PlotOptions::default();
     if let Some(n) = input.n_vertices {
@@ -773,46 +799,92 @@ fn plot_options_from_input(input: &EulerInput) -> PlotOptions {
     opts
 }
 
-fn euler_impl(input: EulerInput) -> Result<LayoutOut, String> {
+macro_rules! dispatch_shape {
+    ($shape:expr, $fit:ident) => {
+        match $shape {
+            "circle" => $fit!(Circle, "circle"),
+            "ellipse" => $fit!(Ellipse, "ellipse"),
+            "square" => $fit!(Square, "square"),
+            "rectangle" => $fit!(Rectangle, "rectangle"),
+            "rotated_rectangle" => $fit!(RotatedRectangle, "rotated_rectangle"),
+            other => Err(format!(
+                "invalid shape '{other}' (want circle|ellipse|square|rectangle|rotated_rectangle)"
+            )),
+        }
+    };
+}
+
+fn euler_impl(input: EulerInput, initial_only: bool) -> Result<LayoutOut, String> {
     let spec = build_spec(&input)?;
     let cfg = FitConfig::from_input(&input)?;
     let plot_opts = plot_options_from_input(&input);
-    let shape = input.shape.as_deref().unwrap_or("circle");
-    match shape {
-        "circle" => Ok(extract(
-            &fit::<Circle>(&spec, &cfg)?,
-            &spec,
-            "circle",
-            plot_opts,
-        )),
-        "ellipse" => Ok(extract(
-            &fit::<Ellipse>(&spec, &cfg)?,
-            &spec,
-            "ellipse",
-            plot_opts,
-        )),
-        "square" => Ok(extract(
-            &fit::<Square>(&spec, &cfg)?,
-            &spec,
-            "square",
-            plot_opts,
-        )),
-        "rectangle" => Ok(extract(
-            &fit::<Rectangle>(&spec, &cfg)?,
-            &spec,
-            "rectangle",
-            plot_opts,
-        )),
-        "rotated_rectangle" => Ok(extract(
-            &fit::<RotatedRectangle>(&spec, &cfg)?,
-            &spec,
-            "rotated_rectangle",
-            plot_opts,
-        )),
-        other => Err(format!(
-            "invalid shape '{other}' (want circle|ellipse|square|rectangle|rotated_rectangle)"
-        )),
+    macro_rules! fit_arm {
+        ($shape:ty, $name:literal) => {{
+            let fitter = cfg.into_fitter::<$shape>(&spec);
+            let layout = if initial_only {
+                fitter.fit_initial_only()
+            } else {
+                fitter.fit()
+            }
+            .map_err(|e| format!("failed to fit diagram: {e}"))?;
+            Ok(extract(&layout, &spec, $name, plot_opts))
+        }};
     }
+
+    dispatch_shape!(input.shape.as_deref().unwrap_or("circle"), fit_arm)
+}
+
+#[derive(Serialize)]
+struct RecordedFrameOut {
+    stage: &'static str,
+    iteration: u64,
+    cost: f64,
+    shapes: Vec<ShapeOut>,
+}
+
+#[derive(Serialize)]
+struct RecordingOut {
+    shape: &'static str,
+    frames: Vec<RecordedFrameOut>,
+}
+
+fn record_trajectory_impl(input: EulerInput) -> Result<RecordingOut, String> {
+    let spec = build_spec(&input)?;
+    let cfg = FitConfig::from_input(&input)?;
+    macro_rules! recording_arm {
+        ($shape:ty, $name:literal) => {
+            record_trajectory::<$shape>(cfg, &spec, $name)
+        };
+    }
+
+    dispatch_shape!(input.shape.as_deref().unwrap_or("circle"), recording_arm)
+}
+
+fn record_trajectory<S: DiagramShape + ToShapeOut + Copy + 'static>(
+    cfg: FitConfig,
+    spec: &DiagramSpec,
+    shape: &'static str,
+) -> Result<RecordingOut, String> {
+    let recording = cfg
+        .into_fitter::<S>(spec)
+        .fit_recording()
+        .map_err(|e| format!("failed to record trajectory: {e}"))?;
+    let frames = recording
+        .frames
+        .into_iter()
+        .map(|frame| RecordedFrameOut {
+            stage: frame.stage.as_str(),
+            iteration: frame.iteration,
+            cost: frame.cost,
+            shapes: frame
+                .shapes
+                .iter()
+                .zip(&recording.set_names)
+                .map(|(shape, name)| shape.to_shape_out(name.clone(), None))
+                .collect(),
+        })
+        .collect();
+    Ok(RecordingOut { shape, frames })
 }
 
 fn venn_impl(input: VennInput) -> Result<LayoutOut, String> {
@@ -840,16 +912,7 @@ fn venn_impl(input: VennInput) -> Result<LayoutOut, String> {
         }};
     }
 
-    match shape {
-        "circle" => venn_arm!(Circle, "circle"),
-        "ellipse" => venn_arm!(Ellipse, "ellipse"),
-        "square" => venn_arm!(Square, "square"),
-        "rectangle" => venn_arm!(Rectangle, "rectangle"),
-        "rotated_rectangle" => venn_arm!(RotatedRectangle, "rotated_rectangle"),
-        other => Err(format!(
-            "invalid shape '{other}' (want circle|ellipse|square|rectangle|rotated_rectangle)"
-        )),
-    }
+    dispatch_shape!(shape, venn_arm)
 }
 
 // ============================================================================
@@ -1602,7 +1665,22 @@ fn parse_input<I: DeserializeOwned>(input: *const c_char) -> Result<I, String> {
 /// envelope. Free the result with [`eunoia_free`].
 #[unsafe(no_mangle)]
 pub extern "C" fn eunoia_euler(input: *const c_char) -> *mut c_char {
-    run(input, euler_impl)
+    run(input, |input| euler_impl(input, false))
+}
+
+/// Fit an Euler diagram through the MDS initialization stage. The request and
+/// layout envelope match [`eunoia_euler`]. Free the result with [`eunoia_free`].
+#[unsafe(no_mangle)]
+pub extern "C" fn eunoia_euler_initial_only(input: *const c_char) -> *mut c_char {
+    run(input, |input| euler_impl(input, true))
+}
+
+/// Record one diagnostic fit using the Euler request format. The success
+/// envelope contains the shape type and a `frames` array in playback order.
+/// Complement fitting is unsupported. Free the result with [`eunoia_free`].
+#[unsafe(no_mangle)]
+pub extern "C" fn eunoia_record_trajectory(input: *const c_char) -> *mut c_char {
+    run(input, record_trajectory_impl)
 }
 
 /// Build a canonical Venn diagram. `input` is a JSON `VennInput`; returns a
@@ -1971,6 +2049,113 @@ mod tests {
             r#"{{"sets":[{{"combination":"A","size":5}},{{"combination":"B","size":3}},
                 {{"combination":"A&B","size":1}}],"seed":1{extra}}}"#
         )
+    }
+
+    #[test]
+    fn euler_solver_pools_match_core_for_both_fit_modes() {
+        let input = two_set(
+            r#", "optimizer":"mads", "optimizer_pool":["nelder_mead","lbfgs"],
+                 "mds_solver":"lbfgs", "mds_solver_pool":["levenberg_marquardt","lbfgs"],
+                 "n_restarts":2, "jobs":1"#,
+        );
+        let spec = build_spec(&serde_json::from_str(&input).unwrap()).unwrap();
+        let fitter = || {
+            Fitter::<Circle>::new(&spec)
+                .optimizer_pool(vec![Optimizer::NelderMead, Optimizer::Lbfgs])
+                .initial_solver_pool(vec![MdsSolver::LevenbergMarquardt, MdsSolver::Lbfgs])
+                .n_restarts(2)
+                .seed(1)
+                .jobs(1)
+        };
+        for (endpoint, layout) in [
+            (
+                eunoia_euler as extern "C" fn(*const c_char) -> *mut c_char,
+                fitter().fit().unwrap(),
+            ),
+            (
+                eunoia_euler_initial_only,
+                fitter().fit_initial_only().unwrap(),
+            ),
+        ] {
+            let response: serde_json::Value =
+                serde_json::from_str(&call(endpoint, &input)).unwrap();
+            assert_eq!(response["ok"], true, "{response}");
+            assert_eq!(response["shape"], "circle");
+            assert_eq!(response["shapes"].as_array().unwrap().len(), 2);
+            assert!(response["plot_data"]["shape_outlines"]["A"].is_array());
+            assert_eq!(response["metrics"]["iterations"], layout.iterations());
+            let loss = response["metrics"]["loss"].as_f64().unwrap();
+            assert!(
+                (loss - layout.loss()).abs() < 1e-12,
+                "{loss} vs {}",
+                layout.loss()
+            );
+        }
+    }
+
+    #[test]
+    fn euler_rejects_empty_solver_pools_and_bad_pool_tokens() {
+        for (extra, message) in [
+            (r#", "optimizer_pool": []"#, "optimizer_pool"),
+            (r#", "mds_solver_pool": []"#, "initial_solver_pool"),
+            (
+                r#", "optimizer_pool": ["lbfgs", "invalid"]"#,
+                "invalid optimizer",
+            ),
+            (
+                r#", "mds_solver_pool": ["lbfgs", "invalid"]"#,
+                "invalid mds_solver",
+            ),
+        ] {
+            let response: serde_json::Value =
+                serde_json::from_str(&call(eunoia_euler, &two_set(extra))).unwrap();
+            assert_eq!(response["ok"], false, "{response}");
+            assert!(
+                response["error"].as_str().unwrap().contains(message),
+                "{response}"
+            );
+        }
+    }
+
+    #[test]
+    fn trajectory_returns_geometric_shapes_in_playback_order() {
+        for (shape, dimension) in [
+            ("circle", "radius"),
+            ("ellipse", "semi_major"),
+            ("square", "side"),
+            ("rectangle", "width"),
+            ("rotated_rectangle", "width"),
+        ] {
+            let input = two_set(&format!(r#", "shape":"{shape}""#));
+            let response: serde_json::Value =
+                serde_json::from_str(&call(eunoia_record_trajectory, &input)).unwrap();
+            assert_eq!(response["ok"], true, "{response}");
+            assert_eq!(response["shape"], shape);
+            let frames = response["frames"].as_array().unwrap();
+            assert_eq!(frames.first().unwrap()["stage"], "init");
+            assert!(frames.iter().any(|frame| frame["stage"] == "mds"));
+            assert_eq!(frames.last().unwrap()["stage"], "final");
+            for frame in frames {
+                assert!(frame["cost"].is_number());
+                let shapes = frame["shapes"].as_array().unwrap();
+                assert_eq!(shapes.len(), 2);
+                for (geometry, name) in shapes.iter().zip(["A", "B"]) {
+                    assert_eq!(geometry["type"], shape);
+                    assert_eq!(geometry["label"], name);
+                    assert!(geometry[dimension].as_f64().unwrap() > 0.0);
+                    assert!(geometry.get("label_anchor").is_none());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn trajectory_reports_unsupported_complement() {
+        let input = two_set(r#", "complement": 10"#);
+        let response: serde_json::Value =
+            serde_json::from_str(&call(eunoia_record_trajectory, &input)).unwrap();
+        assert_eq!(response["ok"], false, "{response}");
+        assert!(response["error"].as_str().unwrap().contains("complement"));
     }
 
     #[test]
