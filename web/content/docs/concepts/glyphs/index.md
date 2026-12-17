@@ -22,60 +22,50 @@ diagram and per-region counts. You get back:
 - `positions`: a `{ combination → [point, …] }` map of glyph centers, up to `counts[combination]` per region.
 - `unplaced`: per-region shortfall. Check it with either sizing mode; strict obstacles can prevent placement even at the automatic radius floor.
 
-By default, every center keeps a clearance of at least `radius * (1 + gap)` to the region
-boundary (outer ring **and** holes), and centers within a region stay at
-least `2 * radius * (1 + gap)` apart — the same `gap` fraction pads both, so
-rendered circles never overlap each other, never leak across a boundary, and
-keep visible breathing room from region edges and their strokes. Regions that
-are split into several disconnected pieces have their count apportioned
-across the pieces proportionally to piece area (largest-remainder rounding,
-fully deterministic).
+Dot centers in each piece stay at least `2 * radius * (1 + gap)` apart.
+Every center also keeps clearance to the outer ring and any holes. Regions
+split into disconnected pieces receive dots in proportion to each piece's
+area, using largest-remainder rounding.
 
 ## Arrangements {#arrangements}
 
-Four arrangements are available; both are deterministic:
+Five arrangements are available. Each is reproducible with the same input and seed.
 
-- **`uniform`** *(default)*: centers sit on a hexagonal lattice anchored at the region's pole of inaccessibility. The lattice spacing is widened as far as the region allows, so the glyphs spread across the region instead of clumping at the center. No randomness at all—the same input always gives the same output.
+- **`coverage`** (**Even scatter** in the app, default for dots): starts with a seeded scatter and moves dots toward poorly covered parts of the region. Moves preserve the minimum dot spacing and clearance.
+- **`uniform`**: centers sit on a hexagonal lattice anchored at the region's pole of inaccessibility. The lattice spacing is widened as far as the region allows, so the glyphs spread across the region instead of clumping at the center. No randomness at all—the same input always gives the same output.
 - **`rectangular`**: an axis-aligned grid with equal horizontal and vertical spacing, useful for square and rectangular diagrams. Select **Rectangular grid** in the app, or set `style.glyphArrangement` to `"rectangular"`. Placement is deterministic and ignores `seed`. Member labels use uniform row packing.
 - **`lowDiscrepancy`**: candidates follow a deterministic Halton sequence, filtered by minimum spacing and clearance to region boundaries and labels. Select **Low discrepancy (Halton)** in the app, or set `style.glyphArrangement` to `"lowDiscrepancy"` in a saved configuration. This gives an even scatter without a lattice and ignores `seed`. Filtering enforces separation but does not preserve the raw sequence’s discrepancy guarantees. C callers use `low_discrepancy`.
 - **`random`**: seeded dart throwing with the same minimum-spacing guarantee, giving the scattered look of the original eulerGlyphs tool. Deterministic for a fixed `seed` (default `0`); each region draws from its own seed-derived stream, so one region's scatter does not move when another region's count changes. Darts guarantee a *minimum* spacing and nothing more, which reads as lumpy—pairs sitting right at the minimum next to glyph-wide voids—so a force-directed relaxation pass runs afterwards: near neighbors push each other apart and the region boundary pushes inward, over a fixed number of sweeps with no randomness of its own. Every move is accepted only if it keeps the spacing, boundary, and keep-out guarantees intact, so the pass evens the scatter out without ever moving or dropping a glyph it shouldn't.
 
 ## Radius: Auto or Fixed {#radius-auto-or-fixed}
 
-Omit `radius` for the **auto mode**: the placer bisects for the largest
-radius at which *every* requested region holds its full count. Easy diagrams
-get big, readable dots; a crowded region shrinks the radius for the whole
-diagram (that is the price of the equal-size invariant).
+Omit `radius` to size the dots automatically. A crowded region can shrink
+the shared radius for the whole diagram. Coverage placement caps the diameter
+at 5% of the longest diagram span.
 
-Pass an explicit `radius` to take control—for instance to keep glyph size
-consistent across a series of related diagrams. If a region then cannot hold
-its count, the placer fills it as far as it can and reports the rest in
-`unplaced` rather than erroring; check that map if dropping marks silently is
-not acceptable for your use case.
+Pass `radius` to use a fixed size, for example across a series of related
+diagrams. If a region cannot hold its full count at that size, `unplaced`
+reports the shortfall.
 
-The `gap` knob (default `0.25`) adds breathing room around glyphs as a
-fraction of the radius: the minimum center-to-center distance is
-`2 * radius * (1 + gap)`, and centers keep a clearance of
-`radius * (1 + gap)` to the region boundary. Raise it for a sparser, airier
-look; set it to `0` to let circles touch each other and the edges.
+The **Dot spacing** control sets `gap`, the minimum edge-to-edge spacing
+as a fraction of the dot diameter. The default `0.10` leaves at least
+one tenth of a diameter between dots in the same piece.
 
-Set `boundaryGap` (`boundary_gap` in Rust and C) to control clearance to
-region boundaries, holes, and label boxes separately. Centers then keep
-`radius * (1 + boundaryGap)` clearance, while the minimum dot spacing still
-uses `gap`. Omit it to retain the shared setting. For example, `gap: 0.25`
-and `boundaryGap: 1` leave a visible gap of at least half a radius between
-dots and one radius at boundaries. Uniform placement retains its hexagonal
-lattice, so actual gaps can exceed these minimums.
-
-The app exposes these as **Dot spacing** and **Boundary gap**, with defaults
-of `0.25` and `1`, respectively.
+The **Boundary gap** control sets `boundaryGap` (`boundary_gap` in Rust and C).
+It measures the gap from the dot edge to a region boundary, hole, or label
+box in dot radii. For example, `boundaryGap: 1` leaves one radius of space.
+Automatic coverage placement tries for more room at the edges and can reduce
+the shared radius by up to 10% to make that room. It relaxes the target in
+regions where the full count needs more space. For other arrangements and
+fixed sizes, omitting `boundaryGap` uses `gap`.
 
 ## Dot appearance {#dot-appearance}
 
 In the app's **Dots** mode, use **Fill color**, **Border color**, and **Border
 width** to style the glyphs independently of the sets. Set the border width to
-zero to hide borders. **Reset** restores automatic styling: colors derived from
-each region and a border width equal to half the set border width.
+zero to hide borders. **Reset** restores automatic styling. Dot fills blend
+the region color 55% toward white. The border uses dark gray or white, whichever
+contrasts more with the region fill over white, at 75% of the set border width.
 
 Saved configurations store these settings as `style.glyphFill`,
 `style.glyphStroke`, and `style.glyphStrokeWidth`. Each defaults to `null` for
@@ -86,9 +76,7 @@ layout units. SVG and image exports use the same styling as the preview.
 
 Labels are painted over glyphs, so anything a label covers is invisible. Pass
 the boxes you measured for [label placement](../label-placement/index.md)
-as `obstacles` and glyph centers will keep the same `radius * (1 + gap)`
-clearance from them as they do from region edges, unless `boundaryGap`
-overrides it:
+as `obstacles` to give them the same clearance as region edges:
 
 ```ts
 import { labelObstacles, placeGlyphsForRegions, placeLabelsForRegions } from "@jolars/eunoia";
@@ -119,7 +107,7 @@ nearly fills it would shrink every glyph in the diagram to a dot.
 `obstaclePolicy` decides what happens when items still do not fit:
 
 - `"bestEffort"` (default) prefers clear positions but permits overlap.
-- `"strict"` requires clearance for every returned glyph and reports the rest in `unplaced`. This also holds after random scatter relaxation.
+- `"strict"` requires clearance for every returned glyph and reports the rest in `unplaced`. This also holds after scatter refinement.
 
 Both policies keep the same sizing floors. Strict mode can therefore leave a
 region empty. Check `unplaced` and show a callout or omission warning when
@@ -166,7 +154,7 @@ text at the size the geometry assumes.
 
 ### How the boxes are laid out {#how-the-boxes-are-laid-out}
 
-The `uniform` arrangement packs **rows**. Every row shares one height (the
+Member labels use `uniform` row packing by default. Selecting `coverage` also packs **rows**. Every row shares one height (the
 diagram-wide maximum scaled box height), boxes fill a row left to right at
 their own widths, the run is centered in the space it found, and the block of
 rows is centered on the region's pole of inaccessibility. Text reads in rows,

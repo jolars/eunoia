@@ -534,17 +534,19 @@ test("glyphs render as one circle per point, above fills and below labels", () =
   assert.ok(glyphAt < svg.indexOf("<text"));
 });
 
-test("glyphs default to a tinted region fill with a finer, darker edge", () => {
-  const svg = svgBody(regionLayout(), {
-    strokeWidth: 0.8,
-    colors: { A: "#808080" },
+test("glyphs default to tinted fills and contrasting edges", () => {
+  const options = {
+    strokeWidth: 0.5,
+    colors: { A: "#404040" },
     glyphs: { radius: 0.5, positions: { A: [{ x: 2, y: 2 }] } },
-  });
-  // Mid gray lightened by the default tint of 0.45, edged with the same
-  // color darkened, at half the shape stroke width.
+  };
   assert.match(
-    svg,
-    /<g data-glyphs="A" fill="rgb\(185,185,185\)" stroke="rgb\(77,77,77\)" stroke-width="0.4">/,
+    svgBody(regionLayout(), options),
+    /<g data-glyphs="A" fill="rgb\(169,169,169\)" stroke="#ffffff" stroke-width="0.375">/,
+  );
+  assert.match(
+    svgBody(regionLayout(), { ...options, alpha: 0.3 }),
+    /<g data-glyphs="A" fill="rgb\(169,169,169\)" stroke="#262626" stroke-width="0.375">/,
   );
 });
 

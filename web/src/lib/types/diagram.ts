@@ -165,27 +165,25 @@ export interface DiagramStyle {
    */
   glyphMode: GlyphMode;
   /**
-   * Glyph arrangement: `"lowDiscrepancy"` (Halton scatter),
-   * `"uniform"` (hex lattice for dots, row/shelf packing for
-   * member names — both fully deterministic) or `"random"` (seeded
-   * dart-throwing scatter).
+   * Glyph arrangement. Coverage is the dot default and uses row packing
+   * for member names.
    */
-  glyphArrangement: "uniform" | "rectangular" | "lowDiscrepancy" | "random";
+  glyphArrangement: "coverage" | "uniform" | "rectangular" | "lowDiscrepancy" | "random";
   /**
    * Extra spacing between glyphs as a fraction of the radius for dots (min
    * center-to-center distance is `2r * (1 + gap)`), or of the row height for
-   * member names.
+   * member names. Null uses the packer's default.
    */
-  glyphGap: number;
+  glyphGap: number | null;
   /** Dot fill color. Null derives the fill from each region's color. */
   glyphFill: string | null;
-  /** Dot border color. Null derives the border from each region's color. */
+  /** Dot border color. Null chooses dark gray or white for contrast. */
   glyphStroke: string | null;
-  /** Dot border width in layout units. Null uses half the set border width. */
+  /** Dot border width in layout units. Null uses 75% of the set border width. */
   glyphStrokeWidth: number | null;
-  /** Extra clearance to dot region edges and labels, as a fraction of radius. */
-  glyphBoundaryGap: number;
-  /** Seed for the `"random"` glyph arrangement. */
+  /** Extra clearance to dot region edges and labels, as a fraction of radius. Null is automatic. */
+  glyphBoundaryGap: number | null;
+  /** Seed for coverage and random scatter. */
   glyphSeed: number;
   /**
    * Reference font size member names are measured at, in user units. This is a

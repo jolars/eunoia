@@ -15,48 +15,49 @@ use crate::geometry::primitives::Point;
 use crate::geometry::shapes::Rectangle;
 use crate::plotting::regions::{RegionPiece, RegionPolygons, poi_with_holes, signed_clearance};
 
-use super::relax::relax_scatter;
 use super::{
     GlyphArrangement, OBSTACLE_SHRINK_FLOOR, ObstaclePolicy, PACK, PROBE, PackMode, apportion,
     clear_of_obstacles, fnv1a, obstacles_near, ring_bounds, sanitize_obstacles,
 };
+use super::{coverage, relax::relax_scatter};
 
 /// Configuration bundle for [`place_glyphs`].
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct GlyphOptions {
     /// Arrangement of glyph centers within each region. Defaults to
-    /// [`GlyphArrangement::Uniform`].
+    /// [`GlyphArrangement::Coverage`].
     pub arrangement: GlyphArrangement,
     /// Glyph radius, in the same units as the region polygons. `None`
-    /// (default) selects the largest radius at which every requested region
-    /// can hold its full count, found by bisection. When set explicitly,
-    /// regions that cannot hold their count at this radius place as many
-    /// glyphs as fit and report the rest in [`GlyphPlacements::unplaced`].
+    /// (default) finds a radius that fits every requested region. Coverage
+    /// placement caps the diameter at 5% of the longest diagram span.
+    /// When set explicitly, regions that cannot hold their count at this
+    /// radius place as many glyphs as fit and report the rest in
+    /// [`GlyphPlacements::unplaced`].
     pub radius: Option<f64>,
     /// Extra breathing room around glyphs, as a fraction of the radius. It
     /// applies both between glyphs — the minimum center-to-center distance
     /// is `2r * (1 + gap)` — and against the region boundary: centers keep
-    /// a clearance of `r * (1 + gap)` to every ring, so glyphs never sit
-    /// tangent to (or under the stroke of) a region edge. Negative values
-    /// are clamped to `0.0` (glyphs may then touch each other and the
-    /// boundary). Defaults to `0.25`. [`boundary_gap`](Self::boundary_gap)
-    /// overrides the boundary and obstacle clearance independently.
+    /// a clearance of `r * (1 + gap)` to every ring in layouts without
+    /// automatic boundary clearance. Defaults to `0.10`. Negative values
+    /// are clamped to `0.0`. Set [`boundary_gap`](Self::boundary_gap)
+    /// to control boundary and obstacle clearance independently.
     pub gap: f64,
     /// Extra clearance to region boundaries, holes, and obstacles, as a
     /// fraction of the radius. Centers keep `r * (1 + boundary_gap)` clearance.
-    /// `None` (default) uses [`gap`](Self::gap) for backward compatibility.
+    /// In automatic coverage placement, `None` prefers a larger boundary
+    /// clearance wherever all glyphs still fit. Other layouts use [`gap`](Self::gap)
+    /// when this field is `None`.
     /// Negative values are clamped to zero.
     pub boundary_gap: Option<f64>,
-    /// Seed for the [`GlyphArrangement::Random`] arrangement. Ignored by
-    /// [`GlyphArrangement::Uniform`]. Defaults to `0`.
+    /// Seed for the coverage and random arrangements. Defaults to `0`.
     pub seed: u64,
     /// Polylabel-style search precision for the per-region pole of
     /// inaccessibility, in the same units as the region polygons. Defaults
     /// to `0.01` (matching
     /// [`PlacementStrategy`](crate::plotting::PlacementStrategy)).
     pub precision: f64,
-    /// [`GlyphArrangement::Random`] only: dart throws attempted per glyph
+    /// For coverage and random placement, dart throws attempted per glyph
     /// before the region is declared full. Defaults to `300`.
     pub max_attempts: u32,
     /// Axis-aligned keep-out boxes, in the same coordinates as the region
@@ -85,13 +86,13 @@ pub struct GlyphOptions {
 }
 
 impl Default for GlyphOptions {
-    /// [`GlyphArrangement::Uniform`], auto radius, `gap = 0.25`, `seed = 0`,
+    /// [`GlyphArrangement::Coverage`], auto radius, `gap = 0.10`, `seed = 0`,
     /// `precision = 0.01`, `max_attempts = 300`, no obstacles, best-effort policy.
     fn default() -> Self {
         Self {
-            arrangement: GlyphArrangement::default(),
+            arrangement: GlyphArrangement::Coverage,
             radius: None,
-            gap: 0.25,
+            gap: 0.10,
             boundary_gap: None,
             seed: 0,
             precision: 0.01,
@@ -192,8 +193,8 @@ pub struct GlyphPlacements {
 /// ignored — both mirror [`place_labels`](crate::plotting::place_labels).
 ///
 /// Every glyph center keeps clearance ≥ `r * (1 + boundary_gap)` to the
-/// region boundary (outer ring and holes), where `boundary_gap` defaults to
-/// `gap`. Every pair of centers within a region stays at least
+/// region boundary (outer ring and holes), as described by
+/// [`GlyphOptions::boundary_gap`]. Centers in each piece stay at least
 /// `2r * (1 + gap)` apart. [`GlyphOptions::boundary_gap`] controls boundary
 /// and obstacle clearance independently of this pairwise spacing. When a
 /// region is split into several disconnected pieces, its count is apportioned
@@ -261,8 +262,21 @@ pub fn place_glyphs(
     }
 
     let obstacles = sanitize_obstacles(&options.obstacles);
+    let coverage = options.arrangement == GlyphArrangement::Coverage;
+    let span = if coverage { diagram_span(regions) } else { 0.0 };
+    let automatic_clearance =
+        coverage && options.radius.is_none() && options.boundary_gap.is_none();
+    // Reserve room when sizing, then use the requested dot spacing during
+    // final coverage placement to recover room near edges.
+    let sizing_gap = if automatic_clearance {
+        gap.max(0.25)
+    } else {
+        gap
+    };
+    let boundary_gap = options.boundary_gap.unwrap_or(sizing_gap).max(0.0);
 
-    let radius = match options.radius {
+    let mut radius_floor = 0.0;
+    let capped_radius = match options.radius {
         Some(r) if r > 0.0 && r.is_finite() => r,
         Some(_) => {
             // Non-positive or non-finite explicit radius: nothing can be
@@ -274,49 +288,99 @@ pub fn place_glyphs(
             };
         }
         None => {
-            let Some(r_hi) = analytic_r_hi(
-                &work,
-                options.boundary_gap.unwrap_or(gap).max(0.0),
-                options.precision,
-            ) else {
+            let Some(r_hi) = analytic_r_hi(&work, boundary_gap, options.precision) else {
                 return GlyphPlacements {
                     radius: 0.0,
                     positions: HashMap::new(),
                     unplaced: work.into_iter().map(|(key, _, n)| (key, n)).collect(),
                 };
             };
+            let r_hi = if span > 0.0 {
+                r_hi.min(0.025 * span)
+            } else {
+                r_hi
+            };
             // Nothing feasible even at tiny radii (e.g. a degenerate piece
             // that can never hold its quota): fall back to a
             // visible-but-small radius and let the caller see the shortfall
             // in `unplaced`.
-            let r_free = auto_radius(&work, gap, options, &[], r_hi)
+            let r_free = auto_radius(&work, sizing_gap, boundary_gap, options, &[], r_hi)
                 .unwrap_or(OBSTACLE_FREE_FALLBACK * r_hi);
             if obstacles.is_empty() {
                 r_free
             } else {
                 // Obstacles are hard walls for the feasibility search, so the
                 // radius really does shrink to make room — but only so far.
-                auto_radius(&work, gap, options, &obstacles, r_hi)
+                radius_floor = OBSTACLE_SHRINK_FLOOR * r_free;
+                auto_radius(&work, sizing_gap, boundary_gap, options, &obstacles, r_hi)
                     .unwrap_or(0.0)
-                    .max(OBSTACLE_SHRINK_FLOOR * r_free)
+                    .max(radius_floor)
             }
         }
     };
 
+    let preferred_edge = (0.75_f64.max(boundary_gap) * capped_radius).max(0.0175 * span);
+    let radius_at_preferred_edge = if automatic_clearance {
+        [1.0, 0.98, 0.96, 0.94, 0.92, 0.90]
+            .into_iter()
+            .map(|factor| factor * capped_radius)
+            .filter(|&r| r >= radius_floor && r > 0.0)
+            .find(|&r| {
+                let ctx = PackCtx {
+                    r,
+                    gap,
+                    boundary_gap: preferred_edge / r,
+                    obstacles: &obstacles,
+                    mode: PROBE,
+                };
+                work.iter().all(|(key, pieces, n)| {
+                    pack_region(pieces, *n, options, key, ctx, 0.0).len() == *n
+                })
+            })
+    } else {
+        None
+    };
+    let radius = radius_at_preferred_edge.unwrap_or(capped_radius);
+
     let mut positions = HashMap::new();
     let mut unplaced = HashMap::new();
     for (key, pieces, n) in &work {
-        let ctx = PackCtx {
+        let mut ctx = PackCtx {
             r: radius,
             gap,
-            boundary_gap: options.boundary_gap.unwrap_or(gap).max(0.0),
+            boundary_gap,
             obstacles: &obstacles,
             mode: PackMode {
                 strict_obstacles: options.obstacle_policy == ObstaclePolicy::Strict,
                 ..PACK
             },
         };
-        let placed = pack_region(pieces, *n, options, key, ctx);
+        if radius_at_preferred_edge.is_some() {
+            ctx.boundary_gap = preferred_edge / radius;
+        } else if automatic_clearance {
+            let edge_targets = [
+                preferred_edge,
+                0.75 * capped_radius,
+                0.65 * capped_radius,
+                0.55 * capped_radius,
+                0.45 * capped_radius,
+                0.35 * capped_radius,
+            ];
+            let clearance = edge_targets
+                .into_iter()
+                .map(|edge| edge / radius)
+                .find(|&candidate| {
+                    let probe = PackCtx {
+                        boundary_gap: candidate,
+                        mode: PROBE,
+                        ..ctx
+                    };
+                    candidate > boundary_gap
+                        && pack_region(pieces, *n, options, key, probe, 0.0).len() == *n
+                });
+            ctx.boundary_gap = clearance.unwrap_or(boundary_gap);
+        }
+        let placed = pack_region(pieces, *n, options, key, ctx, 0.01 * span);
         if placed.len() < *n {
             unplaced.insert(key.clone(), n - placed.len());
         }
@@ -328,6 +392,25 @@ pub fn place_glyphs(
         positions,
         unplaced,
     }
+}
+
+fn diagram_span(regions: &RegionPolygons) -> f64 {
+    let mut min_x = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
+    for (_, pieces) in regions.iter() {
+        for piece in pieces {
+            if let Some((x0, x1, y0, y1)) = ring_bounds(piece.outer.vertices()) {
+                min_x = min_x.min(x0);
+                max_x = max_x.max(x1);
+                min_y = min_y.min(y0);
+                max_y = max_y.max(y1);
+            }
+        }
+    }
+    let span = (max_x - min_x).max(max_y - min_y);
+    if span.is_finite() { span.max(0.0) } else { 0.0 }
 }
 
 /// Radius used when no radius is feasible at all: visible but small, so the
@@ -390,6 +473,7 @@ fn analytic_r_hi(
 fn auto_radius(
     work: &[(String, &Vec<RegionPiece>, usize)],
     gap: f64,
+    boundary_gap: f64,
     options: &GlyphOptions,
     obstacles: &[Rectangle],
     r_hi: f64,
@@ -398,12 +482,12 @@ fn auto_radius(
         let ctx = PackCtx {
             r,
             gap,
-            boundary_gap: options.boundary_gap.unwrap_or(gap).max(0.0),
+            boundary_gap,
             obstacles,
             mode: PROBE,
         };
         work.iter()
-            .all(|(key, pieces, n)| pack_region(pieces, *n, options, key, ctx).len() == *n)
+            .all(|(key, pieces, n)| pack_region(pieces, *n, options, key, ctx, 0.0).len() == *n)
     };
 
     if feasible(r_hi) {
@@ -440,6 +524,7 @@ fn pack_region(
     options: &GlyphOptions,
     region_key: &str,
     ctx: PackCtx<'_>,
+    coverage_step: f64,
 ) -> Vec<Point> {
     let quotas = apportion(n, &pieces.iter().map(|p| p.area()).collect::<Vec<_>>());
     // One RNG stream per region, threaded through its pieces in order, so a
@@ -477,14 +562,21 @@ fn pack_region(
                     ctx,
                 ));
             }
-            GlyphArrangement::Random => {
-                placed.extend(pack_random_piece(
-                    piece,
-                    quota,
-                    options.max_attempts,
-                    ctx,
-                    &mut rng,
-                ));
+            GlyphArrangement::Random | GlyphArrangement::Coverage => {
+                let mut points =
+                    pack_random_piece(piece, quota, options.max_attempts, ctx, &mut rng);
+                if options.arrangement == GlyphArrangement::Coverage && ctx.mode.spread {
+                    let local = obstacles_near(piece, ctx.obstacles, ctx.inset());
+                    coverage::spread(
+                        &mut points,
+                        piece,
+                        &local,
+                        ctx.spacing(),
+                        ctx.inset(),
+                        coverage_step,
+                    );
+                }
+                placed.extend(points);
             }
         }
     }
@@ -989,17 +1081,19 @@ mod tests {
     }
 
     #[test]
-    fn uniform_fitted_two_set_places_all_counts() {
+    fn coverage_and_uniform_fitted_two_set_place_all_counts() {
         let regions = two_set_regions();
         let counts = counts(&[("A", 10), ("B", 6), ("A&B", 2)]);
-        let options = GlyphOptions::default();
-        let result = place_glyphs(&regions, &counts, &options);
-        assert!(result.radius > 0.0);
-        assert!(result.unplaced.is_empty());
-        for (key, n) in &counts {
-            assert_eq!(result.positions[key].len(), *n);
+        for arrangement in [GlyphArrangement::Coverage, GlyphArrangement::Uniform] {
+            let options = GlyphOptions::default().arrangement(arrangement);
+            let result = place_glyphs(&regions, &counts, &options);
+            assert!(result.radius > 0.0);
+            assert!(result.unplaced.is_empty());
+            for (key, n) in &counts {
+                assert_eq!(result.positions[key].len(), *n);
+            }
+            assert_invariants(&result, &regions, options.gap);
         }
-        assert_invariants(&result, &regions, options.gap);
     }
 
     #[test]
@@ -1155,8 +1249,9 @@ mod tests {
     fn uniform_ignores_the_seed() {
         let regions = two_set_regions();
         let counts = counts(&[("A", 10), ("B", 6)]);
-        let first = place_glyphs(&regions, &counts, &GlyphOptions::default().seed(1));
-        let second = place_glyphs(&regions, &counts, &GlyphOptions::default().seed(2));
+        let options = GlyphOptions::default().arrangement(GlyphArrangement::Uniform);
+        let first = place_glyphs(&regions, &counts, &options.clone().seed(1));
+        let second = place_glyphs(&regions, &counts, &options.seed(2));
         assert_eq!(first, second);
     }
 
@@ -1199,9 +1294,12 @@ mod tests {
     }
 
     #[test]
-    fn single_glyph_lands_on_the_poi() {
+    fn single_default_glyph_is_centered_and_capped() {
         let regions = boxed_region(0.0, 0.0, 2.0, 2.0);
-        let result = place_glyphs(&regions, &counts(&[("A", 1)]), &GlyphOptions::default());
+        let options = GlyphOptions::default();
+        assert_eq!(options.arrangement, GlyphArrangement::Coverage);
+        let result = place_glyphs(&regions, &counts(&[("A", 1)]), &options);
+        assert_eq!(result.radius, 0.05);
         assert_eq!(result.positions["A"].len(), 1);
         let p = &result.positions["A"][0];
         // A lone glyph is kept at the pole of inaccessibility.
@@ -1214,6 +1312,7 @@ mod tests {
         let counts = counts(&[("A", 20)]);
         let obstacle = Rectangle::new(Point::new(1.0, 1.0), 0.1, 0.1);
         for arrangement in [
+            GlyphArrangement::Coverage,
             GlyphArrangement::Uniform,
             GlyphArrangement::LowDiscrepancy,
             GlyphArrangement::Rectangular,
@@ -1256,6 +1355,7 @@ mod tests {
             poi_with_holes(regions.get(&Combination::new(&["A"])).unwrap(), 0.01).unwrap();
         let obstacles = [Rectangle::new(poi, 0.2, 0.15)];
         let options = GlyphOptions::default()
+            .arrangement(GlyphArrangement::Uniform)
             .obstacles(obstacles)
             .obstacle_policy(ObstaclePolicy::Strict);
         let result = place_glyphs(&regions, &counts, &options);
@@ -1311,6 +1411,7 @@ mod tests {
             for radius in [None, Some(0.2)] {
                 let options = GlyphOptions::default()
                     .arrangement(arrangement)
+                    .gap(0.25)
                     .radius(radius);
                 let free = place_glyphs(&regions, &counts, &options);
                 let options = options.obstacles(obstacles);

@@ -379,8 +379,8 @@
         counts,
         options: {
           arrangement: style.glyphArrangement,
-          gap: style.glyphGap,
-          boundaryGap: style.glyphBoundaryGap,
+          gap: style.glyphGap ?? undefined,
+          boundaryGap: style.glyphBoundaryGap ?? undefined,
           seed: style.glyphSeed,
           obstacles: glyphObstacles,
         },
@@ -489,7 +489,7 @@
         fontSize: style.memberLabelSize,
         boxOptions: {
           arrangement: style.glyphArrangement,
-          gap: style.glyphGap,
+          gap: style.glyphGap ?? undefined,
           seed: style.glyphSeed,
         },
         strategy: regionLabelStrategy,

@@ -92,6 +92,11 @@
         bind:value={appState.style.glyphArrangement}
         class="w-full px-2 py-1.5 text-sm border border-line rounded"
       >
+        <option value="coverage">
+          {appState.style.glyphMode === "members"
+            ? "Automatic (rows)"
+            : "Even scatter"}
+        </option>
         <option value="uniform">
           {appState.style.glyphMode === "members"
             ? "Uniform (rows)"
@@ -99,7 +104,7 @@
         </option>
         <option value="rectangular">Rectangular grid</option>
         <option value="lowDiscrepancy">Low discrepancy (Halton)</option>
-        <option value="random">Random (seeded scatter)</option>
+        <option value="random">Random scatter</option>
       </select>
     </div>
 
@@ -128,9 +133,12 @@
     <div>
       <label for="glyphGap" class="block text-xs font-medium text-muted mb-1">
         {appState.style.glyphMode === "dots" ? "Dot spacing" : "Spacing"}
-        <span class="font-mono text-faint"
-          >{appState.style.glyphGap.toFixed(2)}</span
-        >
+        <span class="font-mono text-faint">
+          {(
+            appState.style.glyphGap ??
+            (appState.style.glyphMode === "dots" ? 0.1 : 0.25)
+          ).toFixed(2)}
+        </span>
       </label>
       <input
         id="glyphGap"
@@ -138,13 +146,16 @@
         min="0"
         max="1"
         step="0.05"
-        bind:value={appState.style.glyphGap}
+        value={appState.style.glyphGap ??
+          (appState.style.glyphMode === "dots" ? 0.1 : 0.25)}
+        oninput={(e) => {
+          appState.style.glyphGap = e.currentTarget.valueAsNumber;
+        }}
         class="w-full"
       />
       <p class="text-xs text-muted mt-1">
         {#if appState.style.glyphMode === "dots"}
-          Minimum gap between dots, in dot diameters. The grid may spread dots
-          farther apart.
+          Minimum gap between dots, in dot diameters.
         {:else}
           Breathing room between names, as a fraction of the text row height.
           Half of it is also kept to region boundaries, holes, and labels.
@@ -185,12 +196,12 @@
       <div>
         <div class="flex items-center justify-between mb-1">
           <label for="glyphStrokeWidth" class="text-xs font-medium text-muted">
-            Border width <span class="font-mono text-faint"
-              >{(
+            Border width <span class="font-mono text-faint">
+              {(
                 appState.style.glyphStrokeWidth ??
-                appState.style.strokeWidth / 2
-              ).toFixed(2)}</span
-            >
+                appState.style.strokeWidth * 0.75
+              ).toFixed(2)}
+            </span>
           </label>
           {#if appState.style.glyphStrokeWidth !== null}
             <button
@@ -212,33 +223,48 @@
           max="2"
           step="0.05"
           value={appState.style.glyphStrokeWidth ??
-            appState.style.strokeWidth / 2}
+            appState.style.strokeWidth * 0.75}
           oninput={(e) => {
             appState.style.glyphStrokeWidth = Number(e.currentTarget.value);
           }}
           class="w-full"
         />
         <p class="text-xs text-muted mt-1">
-          Set to zero to hide borders. Automatic uses half the set border width.
+          Set to zero to hide borders. Automatic uses 75% of the set border
+          width.
         </p>
       </div>
 
       <div>
-        <label
-          for="glyphBoundaryGap"
-          class="block text-xs font-medium text-muted mb-1"
-        >
-          Boundary gap <span class="font-mono text-faint"
-            >{appState.style.glyphBoundaryGap.toFixed(2)}</span
-          >
-        </label>
+        <div class="flex items-center justify-between mb-1">
+          <label for="glyphBoundaryGap" class="text-xs font-medium text-muted">
+            Boundary gap <span class="font-mono text-faint">
+              {appState.style.glyphBoundaryGap?.toFixed(2) ?? "Automatic"}
+            </span>
+          </label>
+          {#if appState.style.glyphBoundaryGap !== null}
+            <button
+              type="button"
+              onclick={() => {
+                appState.style.glyphBoundaryGap = null;
+              }}
+              class="text-xs text-accent hover:underline"
+              aria-label="Reset boundary gap to automatic"
+            >
+              Reset
+            </button>
+          {/if}
+        </div>
         <input
           id="glyphBoundaryGap"
           type="range"
           min="0"
           max="3"
           step="0.05"
-          bind:value={appState.style.glyphBoundaryGap}
+          value={appState.style.glyphBoundaryGap ?? 0.75}
+          oninput={(e) => {
+            appState.style.glyphBoundaryGap = e.currentTarget.valueAsNumber;
+          }}
           class="w-full"
         />
         <p class="text-xs text-muted mt-1">
@@ -247,7 +273,7 @@
       </div>
     {/if}
 
-    {#if appState.style.glyphArrangement === "random"}
+    {#if appState.style.glyphArrangement === "random" || (appState.style.glyphMode === "dots" && appState.style.glyphArrangement === "coverage")}
       <div>
         <label
           for="glyphSeed"

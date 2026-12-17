@@ -24,6 +24,17 @@ const regions = [
 ];
 const obstacles = [{ x: 1, y: 1, width: 2, height: 2 }];
 
+test("dots default to coverage with a diameter capped at five percent of span", () => {
+  const input = { regions, counts: { A: 4 } };
+  const defaults = placeGlyphsForRegions(input);
+  assert.equal(defaults.radius, 0.05);
+  assert.equal(defaults.positions.A.length, 4);
+  assert.deepEqual(
+    defaults,
+    placeGlyphsForRegions({ ...input, options: { arrangement: "coverage" } }),
+  );
+});
+
 test("dot boundary gap passes through TypeScript and WASM independently", () => {
   const options = { radius: 0.1, gap: 0, boundaryGap: 2 };
   const typed = placeGlyphsForRegions({ regions, counts: { A: 20 }, options });
@@ -70,6 +81,7 @@ for (const boxes of [false, true]) {
     : { A: 3 };
 
   for (const arrangement of [
+    "coverage",
     "uniform",
     "rectangular",
     "lowDiscrepancy",
@@ -109,6 +121,7 @@ for (const boxes of [false, true]) {
             JSON.stringify({
               ...options,
               arrangement: {
+                coverage: "Coverage",
                 uniform: "Uniform",
                 rectangular: "Rectangular",
                 lowDiscrepancy: "LowDiscrepancy",

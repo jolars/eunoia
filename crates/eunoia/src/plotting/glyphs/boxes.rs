@@ -376,7 +376,9 @@ pub fn place_glyph_boxes(
         if region.scans.len() > 1
             && matches!(
                 options.arrangement,
-                GlyphArrangement::Uniform | GlyphArrangement::Rectangular
+                GlyphArrangement::Uniform
+                    | GlyphArrangement::Rectangular
+                    | GlyphArrangement::Coverage
             )
             && options
                 .target_aspect_ratio
@@ -606,7 +608,9 @@ fn pack_boxes_region(
         let Some(scan) = scan else { continue };
         let offered = &scaled[out.len()..(out.len() + budget).min(scaled.len())];
         let placed = match options.arrangement {
-            GlyphArrangement::Uniform | GlyphArrangement::Rectangular => pack_rows_piece(
+            GlyphArrangement::Uniform
+            | GlyphArrangement::Rectangular
+            | GlyphArrangement::Coverage => pack_rows_piece(
                 scan,
                 offered,
                 options.precision,

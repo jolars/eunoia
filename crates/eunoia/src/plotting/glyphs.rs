@@ -8,9 +8,11 @@
 //! center point per glyph plus the single radius shared by every glyph in
 //! the diagram.
 //!
-//! Four arrangements are offered via [`GlyphArrangement`]:
+//! Arrangements are offered via [`GlyphArrangement`]:
 //!
-//! * [`Uniform`](GlyphArrangement::Uniform) (default) — glyph centers sit on
+//! * [`Coverage`](GlyphArrangement::Coverage) (disc default) — a seeded
+//!   scatter refined toward the parts of each region farthest from a glyph.
+//! * [`Uniform`](GlyphArrangement::Uniform) — glyph centers sit on
 //!   a hexagonal lattice anchored at the region's pole of inaccessibility,
 //!   with the lattice spacing widened as far as the region allows so the
 //!   glyphs spread across it instead of clumping. Fully deterministic.
@@ -52,6 +54,7 @@ use crate::geometry::shapes::Rectangle;
 use crate::plotting::regions::RegionPiece;
 
 mod boxes;
+mod coverage;
 mod discs;
 mod relax;
 mod scan;
@@ -98,6 +101,10 @@ pub enum GlyphArrangement {
     /// region draws from its own seed-derived stream, so one region's
     /// scatter is stable when another region's count changes.
     Random,
+    /// Seeded scatter with a coverage refinement that reduces empty space.
+    /// This is the default for circular glyphs. Member boxes use row
+    /// packing with this setting.
+    Coverage,
 }
 
 /// How much of the obstacle-blind glyph size the obstacle-aware bisection is

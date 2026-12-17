@@ -291,8 +291,9 @@ adjacent to the shape it names, so there is nothing to connect.
 Set `options.boundary_gap` to control clearance to region edges, holes, and
 label obstacles independently of `gap`. Centers keep a distance of at least
 `radius * (1 + boundary_gap)` from these boundaries, while the minimum
-center-to-center distance remains `2 * radius * (1 + gap)`. Omitting
-`boundary_gap` uses `gap`, preserving the default behavior.
+center-to-center distance remains `2 * radius * (1 + gap)`. When
+`boundary_gap` is omitted, automatic coverage placement prefers more edge
+clearance where possible. Other arrangements and fixed radii use `gap`.
 
 Packs equally-sized circular glyphs—one mark per data unit,
 eulerGlyphs-style—inside each region, given the region polygons and a
@@ -315,22 +316,19 @@ per-region count. See [Glyphs](../../concepts/glyphs/index.md).
   | `counts`  | `combo → integer`          | Glyphs to place per region; zero or missing skips the region.               |
   | `options` | object                     | Optional; omitted fields keep core defaults (see below).                    |
 
-The `options` knobs: `arrangement` is `"uniform"` (default, hex lattice spread
-across the region), `"rectangular"` (aligned rows and columns with equal
-spacing), `"low_discrepancy"` (deterministic Halton candidates
-filtered by spacing and boundary clearance), or `"random"` (seeded dart
-throwing); `radius` fixes the
-glyph radius (omit for the auto mode, which picks the largest radius at which
-every region holds its full count); `gap` is extra breathing room as a
-fraction of the radius (default `0.25`), applied both between glyphs (minimum
-center-to-center distance `2r * (1 + gap)`) and against the region boundary
-(centers keep clearance `r * (1 + gap)` to every ring); `seed` (default `0`)
-and `max_attempts` (default `300`) only affect `"random"`; `precision`
-(default `0.01`) tunes the pole-of-inaccessibility search; `obstacles` is an
-array of keep-out boxes `{"x", "y", "width", "height"}` (center plus full
-extents, like `container` on `eunoia_place_labels`) that glyph centers clear
-by `r * (1 + gap)`—usually the caller's measured label boxes, since labels
-are drawn over glyphs. Degenerate boxes are ignored rather than rejected.
+Omit `arrangement` for `"coverage"`, a seeded scatter refined to reduce
+empty space. Other options are `"uniform"` (hexagonal lattice),
+`"rectangular"` (aligned grid), `"low_discrepancy"` (Halton candidates),
+and `"random"` (seeded scatter). `seed` (default `0`) and `max_attempts`
+(default `300`) affect coverage and random scatter. `precision` (default
+`0.01`) tunes the pole-of-inaccessibility search.
+
+Set `radius` for a fixed glyph radius. With automatic sizing, coverage caps
+the diameter at 5% of the longest diagram span. `gap` defaults to `0.10`.
+Use `obstacles` to pass keep-out boxes in the format
+`{"x", "y", "width", "height"}` (center and full extents). Glyphs keep the
+same clearance to these boxes as to region edges. Degenerate boxes are ignored.
+
 `obstacle_policy` is `"best_effort"` (default, permits overlap when glyphs do
 not fit) or `"strict"` (requires clearance and reports overflow in `unplaced`).
 Both preserve the automatic radius floor of half the radius chosen without

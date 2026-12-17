@@ -222,19 +222,28 @@ function tintColor(color: string, amount: number): string {
     : blendToward(color, 255, amount);
 }
 
-/** Blend a color toward black by `amount`. */
-function darken(color: string, amount: number): string {
-  return blendToward(color, 0, amount);
-}
-
 /**
  * Glyphs in the complement region belong to no set, so they have no region
  * color to borrow; this neutral matches the container frame's family.
  */
 const COMPLEMENT_GLYPH_COLOR = "#6b7280";
 
-/** How far a glyph's default edge is darkened from its region's color. */
-const GLYPH_EDGE_SHADE = 0.4;
+function linearChannel(channel: number): number {
+  const c = channel / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+
+// Luminance where dark gray and white have equal contrast.
+const GLYPH_STROKE_THRESHOLD = Math.sqrt((linearChannel(38) + 0.05) * 1.05) - 0.05;
+
+function glyphStroke(backdrop: string, alpha: number): string {
+  const rgb = parseColor(backdrop);
+  if (!rgb) return "#262626";
+  const opacity = Math.min(1, Math.max(0, alpha));
+  const [r, g, b] = rgb.map((c) => linearChannel(255 + (c - 255) * opacity));
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return luminance >= GLYPH_STROKE_THRESHOLD ? "#262626" : "#ffffff";
+}
 
 function parseColor(c: string): [number, number, number] | null {
   const s = c.trim();
@@ -470,20 +479,16 @@ export interface ToSvgOptions {
     /**
      * How far the derived fill is shifted from the region color: positive
      * lightens toward white, negative darkens toward black, `0` keeps the
-     * region color. Ignored when `fill` is set. Default `0.45`. Palettes of
-     * light colors (the default palette opens on white) give airy marks
-     * read mostly by their edge; dial in a negative value for dots that sit
-     * darker than the region instead.
+     * region color. Ignored when `fill` is set. Default `0.55`.
      */
     tint?: number;
     /**
-     * Outline color. Default: the region's own color darkened, which stays
-     * visible even where the region color is very light (the default
-     * palette opens on white). Set to `"none"` for flat, edgeless dots.
+     * Outline color. Defaults to dark gray or white, whichever contrasts
+     * more with the region fill over white. Set to `"none"` to hide it.
      */
     stroke?: string;
     /**
-     * Outline width in layout units. Default: half
+     * Outline width in layout units. Defaults to three quarters of
      * {@link ToSvgOptions.strokeWidth}, so glyph edges stay visibly finer
      * than the set outlines.
      */
@@ -1217,22 +1222,15 @@ function renderGlyphs(
 ): void {
   const opacity = glyphs.opacity ?? 1;
   const cls = glyphs.className ?? "eunoia-glyph";
-  const tint = glyphs.tint ?? 0.45;
-  const strokeWidth = glyphs.strokeWidth ?? o.strokeWidth / 2;
+  const tint = glyphs.tint ?? 0.55;
+  const strokeWidth = glyphs.strokeWidth ?? o.strokeWidth * 0.75;
   const opacityAttr = opacity !== 1 ? ` fill-opacity="${opacity}"` : "";
   for (const [combination, points] of Object.entries(glyphs.positions)) {
     if (points.length === 0) continue;
-    // Glyphs take the color of the region they sit in: a tinted fill plus a
-    // darker edge, so the marks read as discrete units even where they
-    // cluster, without fighting the region for attention.
-    const base = combination
-      ? regionFill(combination, o)
-      : COMPLEMENT_GLYPH_COLOR;
+    const backdrop = regionFill(combination, o);
+    const base = combination ? backdrop : COMPLEMENT_GLYPH_COLOR;
     const fill = glyphs.fill ?? tintColor(base, tint);
-    // Darkened, not the region color itself: the region color *is* the
-    // background here, and the default palette opens on `#ffffff`, so an
-    // undarkened edge would be invisible.
-    const stroke = glyphs.stroke ?? darken(base, GLYPH_EDGE_SHADE);
+    const stroke = glyphs.stroke ?? glyphStroke(backdrop, o.alpha);
     const strokeAttr =
       stroke === "none" || !(strokeWidth > 0)
         ? ""

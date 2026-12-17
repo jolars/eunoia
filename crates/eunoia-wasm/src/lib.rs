@@ -3199,13 +3199,14 @@ fn glyph_obstacle_policy(value: Option<&str>) -> Result<eunoia::plotting::Obstac
 /// with no matching region are ignored.
 ///
 /// `options_json` is an optional JSON object — when `None`, the defaults
-/// (uniform arrangement, auto radius) are used. The accepted shape is:
+/// (coverage arrangement, auto radius) are used. The accepted shape is:
 ///
 /// ```json
 /// {
-///   "arrangement": "Uniform" | "Rectangular" | "LowDiscrepancy" | "Random",
+///   "arrangement": "Coverage" | "Uniform" | "Rectangular" | "LowDiscrepancy" | "Random",
 ///   "radius": 0.05,
-///   "gap": 0.25,
+///   "gap": 0.10,
+///   "boundaryGap": 0.75,
 ///   "seed": 0,
 ///   "precision": 0.01,
 ///   "maxAttempts": 300,
@@ -3214,19 +3215,18 @@ fn glyph_obstacle_policy(value: Option<&str>) -> Result<eunoia::plotting::Obstac
 /// }
 /// ```
 ///
-/// Omit `radius` for the auto mode: the largest radius at which every
-/// region holds its full count, found by bisection. With an explicit
+/// Omit `radius` for automatic sizing. Coverage caps the automatic diameter
+/// at 5% of the longest diagram span. With an explicit
 /// `radius`, overflowing regions place as many glyphs as fit and report the
 /// shortfall. `gap` is extra breathing room as a fraction of the radius,
-/// applied both between glyphs (minimum center-to-center distance is
-/// `2r * (1 + gap)`) and against the region boundary (centers keep a
-/// clearance of `r * (1 + gap)` to every ring). `seed` and `maxAttempts`
-/// only affect the `"Random"` arrangement. `boundaryGap` overrides `gap`
-/// for boundary and obstacle clearance without changing dot spacing.
+/// giving a minimum center-to-center distance of `2r * (1 + gap)`.
+/// `seed` and `maxAttempts` affect coverage and random placement.
+/// `boundaryGap` controls boundary and obstacle clearance independently.
+/// If omitted, automatic coverage favors more edge clearance where possible.
 ///
 /// `obstacles` are diagram-wide keep-out boxes (center + full extents, the
 /// same shape as the container elsewhere in this API) that glyph centers
-/// clear by `r * (1 + gap)` — typically the caller's measured label boxes,
+/// clear by the same margin as region boundaries. Pass measured label boxes
 /// since labels are painted over glyphs. The auto-radius shrinks to honor
 /// them but not below half the radius it would have chosen without, so one
 /// cramped region cannot shrink the whole diagram. Degenerate boxes are
@@ -3272,7 +3272,7 @@ pub fn place_region_glyphs(
     #[derive(serde::Deserialize, Default)]
     #[serde(default)]
     struct OptionsJson {
-        /// `"Uniform"` (default), `"Rectangular"`, `"LowDiscrepancy"`, or `"Random"`.
+        /// `"Coverage"` (default), `"Uniform"`, `"Rectangular"`, `"LowDiscrepancy"`, or `"Random"`.
         arrangement: Option<String>,
         /// Glyph radius; omit for the auto (feasibility-bisection) mode.
         radius: Option<f64>,
@@ -3310,13 +3310,14 @@ pub fn place_region_glyphs(
         None => OptionsJson::default(),
     };
     let arrangement = match options_in.arrangement.as_deref() {
-        None | Some("Uniform") => GlyphArrangement::Uniform,
+        None | Some("Coverage") => GlyphArrangement::Coverage,
+        Some("Uniform") => GlyphArrangement::Uniform,
         Some("Rectangular") => GlyphArrangement::Rectangular,
         Some("LowDiscrepancy") => GlyphArrangement::LowDiscrepancy,
         Some("Random") => GlyphArrangement::Random,
         Some(other) => {
             return Err(JsValue::from_str(&format!(
-                "invalid options.arrangement '{other}' (expected 'Uniform', 'Rectangular', 'LowDiscrepancy', or 'Random')"
+                "invalid options.arrangement '{other}' (expected 'Coverage', 'Uniform', 'Rectangular', 'LowDiscrepancy', or 'Random')"
             )));
         }
     };
@@ -3406,7 +3407,7 @@ pub fn place_region_glyphs(
 /// clamped to zero rather than rejected (an empty name measures `0 × 0`).
 ///
 /// `options_json` is optional:
-/// `{ "arrangement": "Uniform" | "Rectangular" | "LowDiscrepancy" | "Random", "scale": 0.8, "minScale": 0.35,
+/// `{ "arrangement": "Coverage" | "Uniform" | "Rectangular" | "LowDiscrepancy" | "Random", "scale": 0.8, "minScale": 0.35,
 /// "gap": 0.25, "seed": 0, "precision": 0.01, "maxAttempts": 300,
 /// "obstaclePolicy": "BestEffort" | "Strict",
 /// "obstacles": [{ "x": .., "y": .., "width": .., "height": .. }] }`.
@@ -3497,13 +3498,13 @@ pub fn place_region_glyph_boxes(
         None => OptionsJson::default(),
     };
     let arrangement = match options_in.arrangement.as_deref() {
-        None | Some("Uniform") => GlyphArrangement::Uniform,
+        None | Some("Uniform" | "Coverage") => GlyphArrangement::Uniform,
         Some("Rectangular") => GlyphArrangement::Rectangular,
         Some("LowDiscrepancy") => GlyphArrangement::LowDiscrepancy,
         Some("Random") => GlyphArrangement::Random,
         Some(other) => {
             return Err(JsValue::from_str(&format!(
-                "invalid options.arrangement '{other}' (expected 'Uniform', 'Rectangular', 'LowDiscrepancy', or 'Random')"
+                "invalid options.arrangement '{other}' (expected 'Coverage', 'Uniform', 'Rectangular', 'LowDiscrepancy', or 'Random')"
             )));
         }
     };

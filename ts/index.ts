@@ -509,7 +509,9 @@ export interface PlaceLabelsForRegionsOptions {
 /**
  * How glyph centers are arranged within a region.
  *
- * - `"uniform"` (default) — centers sit on a hexagonal lattice anchored at
+ * - `"coverage"` (disc default) — seeded scatter refined toward uncovered
+ *   areas. Member labels use uniform row packing.
+ * - `"uniform"` — centers sit on a hexagonal lattice anchored at
  *   the region's pole of inaccessibility, with the spacing widened so the
  *   glyphs spread across the region. Fully deterministic.
  * - `"rectangular"` — aligned rows and columns with equal spacing along both
@@ -521,6 +523,7 @@ export interface PlaceLabelsForRegionsOptions {
  *   Deterministic for a fixed `seed`.
  */
 export type GlyphArrangement =
+  | "coverage"
   | "uniform"
   | "rectangular"
   | "lowDiscrepancy"
@@ -536,43 +539,41 @@ export type ObstaclePolicy = "bestEffort" | "strict";
 
 /** Tuning knobs for [`placeGlyphsForRegions`]. All optional. */
 export interface GlyphOptions {
-  /** Arrangement of glyph centers. Default `"uniform"`. */
+  /** Arrangement of glyph centers. Default `"coverage"`. */
   arrangement?: GlyphArrangement;
   /**
    * Glyph radius, in the same units as the region polygons. Omit for the
-   * auto mode: the largest radius at which every region holds its full
-   * count, found by bisection. With an explicit radius, overflowing regions
+   * auto mode. Coverage caps the diameter at 5% of the diagram span and
+   * can reduce the radius for edge clearance. With an explicit radius, overflowing regions
    * place as many glyphs as fit and report the shortfall in
    * [`GlyphPlacements.unplaced`].
    */
   radius?: number;
   /**
    * Extra breathing room around glyphs, as a fraction of the radius. It
-   * applies both between glyphs (the minimum center-to-center distance is
-   * `2r * (1 + gap)`) and against the region boundary (centers keep a
-   * clearance of `r * (1 + gap)` to every ring, so glyphs never sit tangent
-   * to a region edge). Default `0.25`. `boundaryGap` overrides the
-   * boundary and obstacle clearance independently.
+   * gives a minimum center-to-center distance of `2r * (1 + gap)`.
+   * Default `0.10`. See `boundaryGap` for boundary and obstacle clearance.
    */
   gap?: number;
   /**
    * Extra clearance to region edges, holes, and label obstacles, as a fraction
    * of the dot radius. Centers keep `r * (1 + boundaryGap)` clearance.
-   * Omit to use `gap`. Does not change the minimum distance between dots.
+   * Automatic coverage prefers extra clearance when this option is omitted;
+   * other layouts use `gap`. Does not change the minimum distance between dots.
    */
   boundaryGap?: number;
-  /** Seed for the `"random"` arrangement. Default `0`. */
+  /** Seed for the coverage and random arrangements. Default `0`. */
   seed?: number;
   /** Pole-of-inaccessibility search precision. Default `0.01`. */
   precision?: number;
   /**
-   * `"random"` only: dart throws attempted per glyph before the region is
+   * For coverage and random: dart throws attempted per glyph before the region is
    * declared full. Default `300`.
    */
   maxAttempts?: number;
   /**
-   * Diagram-wide keep-out boxes that glyph centers clear by
-   * `r * (1 + (boundaryGap ?? gap))`, in the same coordinates as the region polygons.
+   * Diagram-wide keep-out boxes in the same coordinates as the region polygons.
+   * Glyph centers keep the same clearance to boxes as to region boundaries.
    * Labels are painted over glyphs, so these are usually the measured label
    * boxes — see {@link labelObstacles}, which builds them from a
    * [`placeLabelsForRegions`] result.
@@ -620,7 +621,7 @@ export interface PlaceGlyphsForRegionsOptions {
    * complement region). One glyph is placed per unit.
    */
   counts: Record<string, number>;
-  /** Tuning knobs. Defaults to a uniform arrangement with auto radius. */
+  /** Tuning knobs. Defaults to coverage with automatic sizing. */
   options?: GlyphOptions;
 }
 
@@ -666,7 +667,7 @@ export interface GlyphBoxOptions {
    * that from the edge".
    */
   gap?: number;
-  /** Seed for the `"random"` arrangement. Default `0`. */
+  /** Seed for the random arrangement. Default `0`. */
   seed?: number;
   /** Pole-of-inaccessibility search precision. Default `0.01`. */
   precision?: number;
@@ -1972,8 +1973,9 @@ const OBSTACLE_POLICY_MAP: Record<ObstaclePolicy, "BestEffort" | "Strict"> = {
 
 const GLYPH_ARRANGEMENT_MAP: Record<
   GlyphArrangement,
-  "Uniform" | "Rectangular" | "LowDiscrepancy" | "Random"
+  "Coverage" | "Uniform" | "Rectangular" | "LowDiscrepancy" | "Random"
 > = {
+  coverage: "Coverage",
   uniform: "Uniform",
   rectangular: "Rectangular",
   lowDiscrepancy: "LowDiscrepancy",
@@ -2043,7 +2045,7 @@ export function placeGlyphsForRegions(
   let optionsJson: string | undefined;
   if (glyphOptions) {
     const payload: {
-      arrangement?: "Uniform" | "Rectangular" | "LowDiscrepancy" | "Random";
+      arrangement?: (typeof GLYPH_ARRANGEMENT_MAP)[GlyphArrangement];
       radius?: number;
       gap?: number;
       boundaryGap?: number;
@@ -2206,7 +2208,7 @@ export function placeGlyphBoxesForRegions(
   let optionsJson: string | undefined;
   if (boxOptions) {
     const payload: {
-      arrangement?: "Uniform" | "Rectangular" | "LowDiscrepancy" | "Random";
+      arrangement?: (typeof GLYPH_ARRANGEMENT_MAP)[GlyphArrangement];
       targetAspectRatio?: number;
       scale?: number;
       minScale?: number;
