@@ -12,11 +12,10 @@
 //!
 //! The algorithm is a rotation:
 //!
-//! 1. **Hug** — for a candidate angle `θ`, the anchor comes from
-//!    [`raycast_anchor_union`] against the set's *own* outline, so the label
-//!    box clears the boundary by `margin` and no more. Because that helper
-//!    tests the full box footprint (width *and* height) rather than a point,
-//!    a wide label on a diagonal can't dip back into a curving boundary.
+//! 1. **Hug** — for a candidate angle `θ`, slide the label box along a ray
+//!    until the box, expanded by `margin`, clears the set's own outline.
+//!    Testing the whole box against each edge keeps even a wide label from
+//!    dipping back into the shape on a diagonal.
 //! 2. **Rotate** — sweep `θ` over the whole circle and keep the angle whose
 //!    label box has the largest clearance to everything else: the other
 //!    sets' outlines, the set labels already placed, and any caller-supplied
@@ -44,7 +43,7 @@ use crate::geometry::shapes::{Polygon, Rectangle};
 use crate::geometry::traits::BoundingBox;
 use crate::plotting::clip::{ClipOperation, polygon_clip};
 use crate::plotting::placement::{
-    ExteriorEntry, LabelPlacement, PlacementKind, closest_point_on_piece, raycast_anchor_union,
+    ExteriorEntry, LabelPlacement, PlacementKind, closest_point_on_piece,
     resolve_exterior_collisions,
 };
 use crate::plotting::regions::{
@@ -405,28 +404,48 @@ struct OutlineObstacle<'a> {
 
 /// Anchor for `cand`'s label pushed out along `dir` until its box clears the
 /// set's own outline by `margin`.
-///
-/// This is the "hug" step, and it is [`raycast_anchor_union`] applied to a
-/// single shape rather than to the diagram silhouette: the label box's full
-/// footprint has to clear the boundary, so a wide label placed diagonally
-/// can't clip a curving edge with a corner. Falls back to a circumradius
-/// offset when the ray degenerates (an origin already clear of every vertex
-/// on the outgoing side), which the convex outlines eunoia fits never hit.
 fn hug_anchor(cand: &Candidate, dir: (f64, f64), margin: f64) -> Point {
-    raycast_anchor_union(&cand.origin, cand.w, cand.h, &cand.pieces, margin, dir).unwrap_or_else(
-        || {
-            let mut r: f64 = 0.0;
-            for piece in &cand.pieces {
-                for v in piece.outer.vertices() {
-                    r = r.max((v.x() - cand.origin.x()).hypot(v.y() - cand.origin.y()));
+    let half_w = (0.5 * cand.w + margin).max(0.0);
+    let half_h = (0.5 * cand.h + margin).max(0.0);
+    let mut last_exit: f64 = 0.0;
+    for piece in &cand.pieces {
+        let vertices = piece.outer.vertices();
+        for (a, b) in vertices.iter().zip(vertices.iter().cycle().skip(1)) {
+            let (ax, ay) = (a.x() - cand.origin.x(), a.y() - cand.origin.y());
+            let (bx, by) = (b.x() - cand.origin.x(), b.y() - cand.origin.y());
+
+            // A segment overlaps the moving box only while their projections
+            // overlap on all three axes: x, y, and the segment's normal.
+            let mut entry: f64 = 0.0;
+            let mut exit = f64::INFINITY;
+            for (nx, ny) in [(1.0, 0.0), (0.0, 1.0), (ay - by, bx - ax)] {
+                let speed = dir.0 * nx + dir.1 * ny;
+                let a = ax * nx + ay * ny;
+                let b = bx * nx + by * ny;
+                let box_extent = half_w * nx.abs() + half_h * ny.abs();
+                let low = a.min(b) - box_extent;
+                let high = a.max(b) + box_extent;
+                if speed == 0.0 {
+                    if low > 0.0 || high < 0.0 {
+                        exit = f64::NEG_INFINITY;
+                        break;
+                    }
+                } else {
+                    let t1 = low / speed;
+                    let t2 = high / speed;
+                    entry = entry.max(t1.min(t2));
+                    exit = exit.min(t1.max(t2));
                 }
             }
-            let reach = r + margin + 0.5 * (dir.0.abs() * cand.w + dir.1.abs() * cand.h);
-            Point::new(
-                cand.origin.x() + reach * dir.0,
-                cand.origin.y() + reach * dir.1,
-            )
-        },
+            if entry <= exit {
+                last_exit = last_exit.max(exit);
+            }
+        }
+    }
+
+    Point::new(
+        cand.origin.x() + last_exit * dir.0,
+        cand.origin.y() + last_exit * dir.1,
     )
 }
 
@@ -687,6 +706,40 @@ mod tests {
             assert!(
                 d <= 1.0 + margin + half_diag + 1e-6,
                 "{name} label at distance {d} drifted past the hug ring"
+            );
+        }
+    }
+
+    #[test]
+    fn test_labels_hug_long_rectangle_edges_between_vertices() {
+        use crate::geometry::traits::Polygonize;
+
+        let rectangles = [
+            ("A", Rectangle::new(Point::new(47.7, 8.3), 75.0, 16.6)),
+            ("B", Rectangle::new(Point::new(65.8, 34.1), 68.4, 52.4)),
+            ("C", Rectangle::new(Point::new(33.6, 34.7), 67.2, 58.0)),
+        ];
+        let outlines = rectangles
+            .iter()
+            .map(|(name, rect)| (name.to_string(), rect.polygonize(4)))
+            .collect();
+        let (w, h) = (5.6, 7.6);
+        let sizes = sizes_of(&["A", "B", "C"], w, h);
+        let margin = 2.0;
+        let placements = place_set_labels(
+            &outlines,
+            &sizes,
+            None,
+            &SetLabelStrategy::default().margin(margin).precision(0.05),
+        );
+
+        for (name, rect) in rectangles {
+            let gap = box_box_clearance(&placements[name].anchor, w, h, &rect);
+            // At contact with the expanded label box, the gap is the
+            // margin along a face or up to the diagonal of the margin at a corner.
+            assert!(
+                (margin - 1e-9..=margin * std::f64::consts::SQRT_2 + 1e-9).contains(&gap),
+                "{name} label has gap {gap} for margin {margin}"
             );
         }
     }
