@@ -1,6 +1,5 @@
 <script lang="ts">
-  import type { LabelPlacement } from "@jolars/eunoia";
-  import { leaderPath } from "@jolars/eunoia/svg";
+  import type { LabelPlacement, Region, SetOutline } from "@jolars/eunoia";
   import { defaultColorFor } from "#lib/colors.ts";
   import type { FitInputs } from "#lib/fit.ts";
   import { DEFAULT_FONT_FAMILY } from "#lib/fonts.ts";
@@ -11,13 +10,10 @@
   // sliders (the full exclusive-region spec of a 3-set diagram) plus a shape
   // toggle, refitting live as you drag. The heavy *fit* runs in the app's
   // worker (`fit.worker.ts`) so dragging never blocks the main thread; the
-  // (cheap) label placement runs here on the main thread so we can showcase the
-  // real `placeLabelsForRegions` feature — poles of inaccessibility for interior
-  // labels, with leader lines to exterior slots when a region is too tight.
+  // (cheap) placement of set labels runs here on the main thread.
 
   type Point = { x: number; y: number };
   type Piece = { outer: { vertices: Point[] }; holes: { vertices: Point[] }[] };
-  type Region = { combination: string; pieces: Piece[]; labelAnchor: Point };
 
   type WorkerResponse =
     | { id: number; ready: true }
@@ -74,12 +70,13 @@
   let shape = $state<ShapeType>("circle");
 
   let regions = $state<Region[]>([]);
+  let outlines = $state<SetOutline[]>([]);
   let error = $state<string | null>(null);
   let booting = $state(true);
   let fitting = $state(false);
 
   // Lazily-loaded high-level module, held so the measurement effect can call
-  // `placeLabelsForRegions` synchronously once regions and text sizes are in.
+  // `placeSetLabels` synchronously once regions and text sizes are in.
   let eunoia = $state<typeof import("@jolars/eunoia") | null>(null);
   // Hidden `<text>` host used to measure each label's rendered box via getBBox.
   let measureContainer: SVGGElement | null = $state(null);
@@ -207,10 +204,11 @@
       error = null;
       const layout = msg.result?.layout;
       const nextRegions =
-        layout && layout.mode === "regions" ? (layout.regions as Region[]) : [];
+        layout?.mode === "regions" ? layout.regions : [];
       if (regions.length && nextRegions.length) crossfadeFit();
       else clearFitTransition();
       regions = nextRegions;
+      outlines = layout?.mode === "regions" ? layout.shapeOutlines : [];
     };
     w.onerror = (e) => {
       booting = false;
@@ -302,11 +300,11 @@
   }
 
   // Measure labels via the hidden `<text>` host + getBBox. Runs after the DOM
-  // patch that adds the measurement nodes for the current `regions`, so getBBox
+  // patch that adds the measurement nodes for the current sets, so getBBox
   // returns real dimensions (same chain DiagramExample uses).
   $effect(() => {
-    void regions;
-    if (!measureContainer || regions.length === 0) {
+    void outlines;
+    if (!measureContainer || outlines.length === 0) {
       measuredSizes = {};
       return;
     }
@@ -336,14 +334,14 @@
   });
 
   const placements = $derived.by<Record<string, LabelPlacement>>(() => {
-    if (!eunoia || regions.length === 0) return {};
+    if (!eunoia || outlines.length === 0) return {};
     if (Object.keys(paddedSizes).length === 0) return {};
     try {
-      return eunoia.placeLabelsForRegions({
-        regions,
+      return eunoia.placeSetLabels({
+        outlines,
         sizes: paddedSizes,
         strategy: {
-          leader: { type: "straight", margin: 2 },
+          margin: 2,
           precision: 0.05,
         },
       });
@@ -421,12 +419,8 @@
         <!-- Hidden measurement host: each label rendered once so getBBox can
              report its real size for the placer. -->
         <g bind:this={measureContainer} visibility="hidden" aria-hidden="true">
-          {#each regions as region}
-            {#if region.combination !== ""}
-              <text data-measure={region.combination} font-size={LABEL_SIZE}
-                >{region.combination}</text
-              >
-            {/if}
+          {#each outlines as { label }}
+            <text data-measure={label} font-size={LABEL_SIZE}>{label}</text>
           {/each}
         </g>
         {#each regions as region}
@@ -449,34 +443,16 @@
             />
           {/each}
         {/each}
-        <!-- Labels: poles of inaccessibility inside roomy regions; leader lines
-             out to an exterior slot when a region is too tight to hold its
-             label. This is the real `placeLabelsForRegions` output. -->
-        {#each regions as region}
-          {#if region.combination !== ""}
-            {@const p = placements[region.combination]}
-            {@const anchor = p?.anchor ?? region.labelAnchor}
-            {@const isExterior = p?.kind !== undefined && p.kind !== "interior"}
-            {#if isExterior && p?.tether}
-              <path
-                d={leaderPath(
-                  p.tether,
-                  p.leaderEnd ?? anchor,
-                  p.leaderWaypoints,
-                )}
-                fill="none"
-                stroke="currentColor"
-                stroke-opacity="0.45"
-                stroke-width="0.4"
-              />
-            {/if}
+        {#each outlines as { label }}
+          {@const placement = placements[label]}
+          {#if placement}
             <text
-              x={anchor.x}
-              y={anchor.y}
+              x={placement.anchor.x}
+              y={placement.anchor.y}
               text-anchor="middle"
               dominant-baseline="central"
               font-size={LABEL_SIZE}
-              fill="currentColor">{region.combination}</text
+              fill="currentColor">{label}</text
             >
           {/if}
         {/each}
