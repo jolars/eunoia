@@ -12,6 +12,9 @@ use crate::geometry::shapes::Rectangle;
 use crate::plotting::regions::{RegionPiece, RegionPolygons, signed_clearance};
 use crate::spec::Combination;
 
+const TRAVERSAL_PENALTY: f64 = 4.0;
+const LABEL_OVERLAP_PENALTY: f64 = 8.0;
+
 struct Obstacle<'a> {
     combo: &'a Combination,
     piece: &'a RegionPiece,
@@ -87,18 +90,22 @@ pub(super) fn refine_straight_leaders(
         let pieces = &regions.get(&entry.combo).unwrap()[..];
         let original = leaders[i];
         let original_cost = foreign_length(original, &entry.combo, &obstacles, epsilon);
-        let original_hits_label = interior_boxes
+        let original_length = distance(original.0, original.1);
+        let label_overlap: f64 = interior_boxes
             .iter()
-            .any(|b| leader_hits_box(original, b, 0.0))
-            || boxes
-                .iter()
-                .enumerate()
-                .any(|(j, b)| j != i && leader_hits_box(original, b, 0.0));
+            .chain((0..boxes.len()).filter(|&j| i != j).map(|j| &boxes[j]))
+            .filter_map(|b| leader_box_interval(original, b, 0.0))
+            .map(|(start, end)| (end - start) * original_length)
+            .sum();
+        let original_hits_label = label_overlap > epsilon;
+        let original_weighted_cost = original_length
+            + TRAVERSAL_PENALTY * original_cost
+            + LABEL_OVERLAP_PENALTY * label_overlap;
         let old_angle = (entry.anchor.y() - entry.poi.y()).atan2(entry.anchor.x() - entry.poi.x());
         let margin = matched_margin.unwrap_or(entry.margin).max(0.0);
         let mut best_anchor = entry.anchor;
         let mut best_leader = original;
-        let mut best_score = (original_cost, distance(original.0, original.1), 0.0);
+        let mut best_score = (original_cost, original_length, 0.0);
         let mut best_hits_label = original_hits_label;
         let neighbors = (matched_margin.is_some() && order.len() > 2).then(|| {
             let pos = order.iter().position(|&idx| idx == i).unwrap();
@@ -192,9 +199,12 @@ pub(super) fn refine_straight_leaders(
                         - TAU / 2.0)
                         .abs();
                     let score = (cost, distance(leader.0, leader.1), deviation);
-                    // Clearing another label takes precedence over reducing
-                    // how much of the line is drawn through other regions.
+                    // Clearing a label can justify some extra traversal.
+                    // Bound that detour by the length of the actual overlap.
                     if (!original_hits_label && cost >= original_cost - epsilon)
+                        || (original_hits_label
+                            && score.1 + TRAVERSAL_PENALTY * cost
+                                >= original_weighted_cost - epsilon)
                         || (!best_hits_label && !better(score, best_score, epsilon))
                     {
                         continue;
@@ -216,7 +226,6 @@ pub(super) fn refine_straight_leaders(
             // of cost per unit of leader drawn through other regions.
             const RADIAL_STEPS: u32 = 24;
             const DIRECTIONS: u32 = 64;
-            const TRAVERSAL_PENALTY: f64 = 4.0;
             let clearance = 0.25 * entry.h;
             // A crowded route can have a better exit just past the diagram
             // bounds. Expand the search if it also crosses foreign regions.
@@ -224,7 +233,11 @@ pub(super) fn refine_straight_leaders(
                 best_score.0 > epsilon && !clear(&best_anchor, best_leader, clearance);
             let reach = distance(entry.poi, best_anchor);
             let step = (0.5 * entry.w.min(entry.h)).max(reach / f64::from(RADIAL_STEPS));
-            let mut best_nearby_cost = best_score.1 + TRAVERSAL_PENALTY * best_score.0;
+            let mut best_nearby_cost = if best_hits_label {
+                original_weighted_cost
+            } else {
+                best_score.1 + TRAVERSAL_PENALTY * best_score.0
+            };
             let directions: Vec<_> = (0..DIRECTIONS)
                 .map(|k| (old_angle + TAU * f64::from(k) / f64::from(DIRECTIONS)).sin_cos())
                 .collect();
@@ -290,6 +303,14 @@ fn boxes_overlap(a: &InteriorAabb, b: &InteriorAabb, epsilon: f64) -> bool {
 }
 
 fn leader_hits_box((start, end): (Point, Point), b: &InteriorAabb, clearance: f64) -> bool {
+    leader_box_interval((start, end), b, clearance).is_some()
+}
+
+fn leader_box_interval(
+    (start, end): (Point, Point),
+    b: &InteriorAabb,
+    clearance: f64,
+) -> Option<(f64, f64)> {
     segment_vs_aabb(
         &start,
         &end,
@@ -298,7 +319,6 @@ fn leader_hits_box((start, end): (Point, Point), b: &InteriorAabb, clearance: f6
         b.xmax + clearance,
         b.ymax + clearance,
     )
-    .is_some()
 }
 
 fn box_hits_piece(b: &InteriorAabb, obstacle: &Obstacle<'_>, epsilon: f64) -> bool {

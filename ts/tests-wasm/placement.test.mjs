@@ -78,7 +78,7 @@ test("straight leaders use the gaps near the clinical diagram's narrow overlaps"
   ]);
 });
 
-test("the balanced-four overlap fits its label inside the region", () => {
+test("balanced-four fits small labels and keeps large callouts close", () => {
   const layout = euler({
     sets: {
       A: 10,
@@ -127,6 +127,29 @@ test("the balanced-four overlap fits its label inside the region", () => {
   assert.equal(placements[key].tether, undefined);
   const region = layout.regions.find((region) => region.combination === key);
   assertPaddedBoxCornersInside(region, placements[key].anchor, sizes[key], unit);
+
+  const largeSizes = Object.fromEntries(
+    layout.regions.map(({ combination }) => [
+      combination,
+      {
+        w: unit * (combination === "A&D" ? 19.9775390625 : 20.7568359375),
+        h: unit * (combination.length === 1 ? 28.25 : 12),
+      },
+    ]),
+  );
+  const large = placeLabelsForRegions({
+    regions: layout.regions,
+    sizes: largeSizes,
+    strategy: {
+      tether: "boundary",
+      precision: unit * 0.7,
+      leaderGap: unit * 3.5,
+    },
+  });
+  assert.equal(large.B.kind, "exteriorRaycast");
+  const { tether, leaderEnd } = large.B;
+  const length = Math.hypot(tether.x - leaderEnd.x, tether.y - leaderEnd.y);
+  assert.ok(length < 35 * unit, `B leader took a detour of ${length / unit} units`);
 });
 
 test("the five-set Venn overlap leaves room around the count", () => {
