@@ -20,7 +20,7 @@ const fixture = JSON.parse(
 );
 const point = ([x, y]) => ({ x, y });
 
-test("nearby placement shortens both callouts in the clinical diagram", () => {
+test("straight leaders use the gaps near the clinical diagram's narrow overlaps", () => {
   const { regions } = euler({
     sets: {
       SE: 13,
@@ -42,22 +42,27 @@ test("nearby placement shortens both callouts in the clinical diagram", () => {
     "Anti-CCP&Treat": { w: 0.58, h: 0.77 },
     "DAS28&SE": { w: 0.97, h: 0.77 },
   };
-  const place = (placement) =>
-    placeLabelsForRegions({
+  for (const [placement, kind] of [
+    ["raycast", "exteriorRaycast"],
+    ["forceDirected", "exteriorForceDirected"],
+    ["matched", "exteriorMatched"],
+  ]) {
+    const result = placeLabelsForRegions({
       regions,
       sizes,
       strategy: { leader: { type: "straight", placement } },
     });
-  const length = ({ tether, leaderEnd }) =>
-    Math.hypot(tether.x - leaderEnd.x, tether.y - leaderEnd.y);
-  const raycast = place("raycast");
-  const nearby = place("nearby");
-  for (const key of ["SE&Treat", "Anti-CCP&DAS28&SE"]) {
-    assert.equal(nearby[key].kind, "exteriorNearby");
-    assert.ok(length(nearby[key]) < 0.65 * length(raycast[key]), key);
-  }
-  for (const key of ["Anti-CCP&Treat", "DAS28&SE"]) {
-    assert.deepEqual(nearby[key], raycast[key]);
+    for (const key of ["SE&Treat", "Anti-CCP&DAS28&SE"]) {
+      const { tether, leaderEnd } = result[key];
+      assert.equal(result[key].kind, kind);
+      assert.ok(
+        Math.hypot(tether.x - leaderEnd.x, tether.y - leaderEnd.y) < 4.5,
+        `${placement}: ${key}`,
+      );
+    }
+    for (const key of ["Anti-CCP&Treat", "DAS28&SE"]) {
+      assert.equal(result[key].kind, "interior");
+    }
   }
 });
 

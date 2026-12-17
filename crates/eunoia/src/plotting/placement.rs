@@ -67,8 +67,6 @@ pub enum PlacementKind {
     /// Anchor is outside the diagram, initialized by a centroid-through-POI
     /// ray and refined to reduce traversal through foreign regions.
     ExteriorRaycast,
-    /// Label placed by [`ExteriorPolicy::Nearby`], with a straight leader.
-    ExteriorNearby,
     /// Anchor is outside the diagram, decided by the force-directed solver
     /// — emitted by [`ExteriorPolicy::ForceDirected`].
     ExteriorForceDirected,
@@ -90,11 +88,11 @@ pub enum PlacementKind {
 /// Exterior fallback solver to use when a label doesn't fit inside its
 /// region's polygon.
 ///
-/// After placement, straight leaders are refined by testing alternative exit
-/// directions. The refinement prefers less distance through foreign regions,
-/// then shorter leaders, while preserving label clearance and matched angular
-/// order. It keeps the current placement when no valid improvement is found;
-/// enclosed source regions can require traversal through other regions.
+/// After placement, all straight strategies test alternative exit directions
+/// to reduce traversal through other regions. They also search for shorter
+/// leaders into nearby gaps in diagrams without a container. This search
+/// weighs leader length against distance through other regions. Both passes
+/// preserve label clearance and matched angular order.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub enum ExteriorPolicy {
@@ -111,13 +109,6 @@ pub enum ExteriorPolicy {
     /// diagonal ray doesn't dip back into a curving boundary. Falls back
     /// to AABB-based separation when the union is degenerate.
     Raycast { margin: Option<f64> },
-    /// Starts with the raycast placement, then searches nearby empty space
-    /// for a shorter straight leader. Distance through other regions carries
-    /// an extra penalty, so a short crossing can make sense when it saves
-    /// a much longer detour. The label box must remain clear of the diagram
-    /// and other labels. With a complement container, uses raycast placement.
-    /// `margin = None` uses the same clearance as [`Self::Raycast`].
-    Nearby { margin: Option<f64> },
     /// Iterative spring/repulsion solve. Initial positions come from the
     /// raycast geometry (so labels start in the right halfspace), then a
     /// damped relaxation balances three forces:
@@ -142,7 +133,7 @@ pub enum ExteriorPolicy {
         margin: Option<f64>,
         iterations: Option<usize>,
     },
-    /// Boundary-labeling placement. Each exterior label is placed on a ring that
+    /// Boundary-labeling placement. Each exterior label starts on a ring that
     /// **hugs the diagram silhouette**, at its own outward (POI) angle, then the
     /// angles are **spread proportionally** — each label claims arc according to
     /// its own width — just enough that neighbouring boxes don't overlap. A final
@@ -402,7 +393,6 @@ pub fn place_labels(
     };
     let exterior_kind = match exterior {
         ExteriorPolicy::Raycast { margin } => ExteriorPlan::Raycast { margin },
-        ExteriorPolicy::Nearby { margin } => ExteriorPlan::Nearby { margin },
         ExteriorPolicy::ForceDirected { margin, iterations } => ExteriorPlan::ForceDirected {
             margin,
             iterations: iterations.unwrap_or(DEFAULT_FORCE_DIRECTED_ITERATIONS),
@@ -446,7 +436,7 @@ pub fn place_labels(
     let mut exteriors: Vec<ExteriorEntry> = Vec::new();
 
     let raycast_margin_opt = match exterior_kind {
-        ExteriorPlan::Raycast { margin } | ExteriorPlan::Nearby { margin } => margin,
+        ExteriorPlan::Raycast { margin } => margin,
         ExteriorPlan::ForceDirected { margin, .. } => margin,
         ExteriorPlan::Matched { margin } => margin,
     };
@@ -575,13 +565,9 @@ pub fn place_labels(
     // and polygon-aware repulsion so labels avoid both other labels and
     // foreign region pieces.
     let exterior_kind_label = match exterior_kind {
-        ExteriorPlan::Raycast { .. } | ExteriorPlan::Nearby { .. } => {
+        ExteriorPlan::Raycast { .. } => {
             resolve_exterior_collisions(&mut exteriors, &interior_aabbs, 50);
-            if matches!(exterior_kind, ExteriorPlan::Nearby { .. }) {
-                PlacementKind::ExteriorNearby
-            } else {
-                PlacementKind::ExteriorRaycast
-            }
+            PlacementKind::ExteriorRaycast
         }
         ExteriorPlan::ForceDirected { iterations, .. } => {
             if let Some(bbox) = diagram_bbox {
@@ -1285,9 +1271,6 @@ const DEFAULT_FORCE_DIRECTED_ITERATIONS: usize = 200;
 #[derive(Clone, Copy)]
 enum ExteriorPlan {
     Raycast {
-        margin: Option<f64>,
-    },
-    Nearby {
         margin: Option<f64>,
     },
     ForceDirected {
@@ -2924,10 +2907,8 @@ mod tests {
     #[test]
     fn test_strict_raycast_uses_centroid_to_poi_direction() {
         // Two pieces: A is a small square in the bottom-left; B is a
-        // (huge) region that drives the union bbox to be large. We place
-        // a too-big label for A and confirm the anchor lands "outside"
-        // the union bbox in the (POI − centroid) direction (which is
-        // toward the bottom-left of the union bbox).
+        // large region that leaves no room for a padded label within the
+        // union bounds. A's label must use the outward ray.
         let mut regions = RegionPolygons::new();
         // Small piece for A around (1, 1).
         regions.insert(
@@ -2942,15 +2923,16 @@ mod tests {
                 holes: vec![],
             }],
         );
-        // Bigger piece for B around (50, 50) — drives union bbox.
+        // B fills most of the union bounds, leaving a strip that is too
+        // narrow for A's label.
         regions.insert(
             Combination::new(&["B"]),
             vec![RegionPiece {
                 outer: Polygon::new(vec![
-                    Point::new(40.0, 40.0),
-                    Point::new(60.0, 40.0),
+                    Point::new(2.0, 0.0),
+                    Point::new(60.0, 0.0),
                     Point::new(60.0, 60.0),
-                    Point::new(40.0, 60.0),
+                    Point::new(2.0, 60.0),
                 ]),
                 holes: vec![],
             }],
@@ -3084,15 +3066,7 @@ mod tests {
     }
 
     #[test]
-    fn test_offcenter_edge_sliver_backstop_clears_neighbour() {
-        // Regression for the *backstop* path (not the centroid-degeneracy
-        // threshold): a thin sliver on the gap-facing edge of a cluster that
-        // sits well away from the global centroid. The radial direction then
-        // points into the adjacent cluster's shape AND the sliver's POI is too
-        // far from the centroid for the degeneracy fallback to fire, so only
-        // the "placement overlaps a foreign region → re-cast along the
-        // principal axis" backstop can rescue it.
-        //
+    fn test_offcenter_edge_sliver_uses_gap_by_neighbour() {
         // Layout: L fills x[0,40]; the right cluster's big region C fills
         // x[60,100]; D is a tall 1-wide sliver on C's gap-facing (left) edge
         // at x[59,60]. The union centroid is ≈(50, 25), so D's POI (≈59.5) is
@@ -3137,26 +3111,15 @@ mod tests {
         let p = placements.get("D").expect("D placed");
         assert_eq!(p.kind, PlacementKind::ExteriorRaycast);
 
-        // Deflected along its (vertical) principal axis: pushed clear of C's
-        // y-range [5,45] rather than parked on C at y≈25, and kept near the
-        // sliver's x rather than driven deep into C.
+        // The entire padded box fits between L and the left edge of the
+        // sliver. The leader can stay short without crossing C.
+        let padded_half_width = 8.0;
         assert!(
-            p.anchor.y() < 5.0 || p.anchor.y() > 45.0,
-            "D should be deflected vertically clear of C's body: anchor.y = {}",
-            p.anchor.y()
+            p.anchor.x() - padded_half_width >= 40.0 - 1e-6
+                && p.anchor.x() + padded_half_width <= 59.0 + 1e-6,
+            "D's label should fit in the gap: {p:?}"
         );
-        assert!(
-            p.anchor.x() < 65.0,
-            "D should not be driven right into C: anchor.x = {}",
-            p.anchor.x()
-        );
-        // And the final box must not sit on the foreign C region.
-        assert!(
-            !box_overlaps_foreign(&p.anchor, 8.0, 6.0, &regions, &Combination::new(&["D"])),
-            "D's box still overlaps a foreign region at ({}, {})",
-            p.anchor.x(),
-            p.anchor.y(),
-        );
+        assert!((20.0..=30.0).contains(&p.anchor.y()), "{p:?}");
     }
 
     #[test]

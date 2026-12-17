@@ -62,11 +62,12 @@ pub(super) fn refine_straight_leaders(
         }
         _ => None,
     };
-    let search_nearby = !union.is_empty()
-        && matches!(
-            strategy.leader,
-            LeaderStrategy::Straight(ExteriorPolicy::Nearby { .. })
-        );
+    // A complement container reserves its entire interior, so only diagrams
+    // with a polygon silhouette can place callouts in gaps.
+    let search_nearby = !union.is_empty();
+    let center = bbox.center();
+    let bbox_x = (center.x() - bbox.width() / 2.0)..=(center.x() + bbox.width() / 2.0);
+    let bbox_y = (center.y() - bbox.height() / 2.0)..=(center.y() + bbox.height() / 2.0);
     let angle = |p: &Point| (p.y() - bbox.center().y()).atan2(p.x() - bbox.center().x());
     let mut order: Vec<_> = (0..entries.len()).collect();
     order.sort_by(|&a, &b| angle(&entries[a].anchor).total_cmp(&angle(&entries[b].anchor)));
@@ -90,7 +91,18 @@ pub(super) fn refine_straight_leaders(
         let mut best_anchor = entry.anchor;
         let mut best_leader = original;
         let mut best_score = (original_cost, distance(original.0, original.1), 0.0);
+        let neighbors = (matched_margin.is_some() && order.len() > 2).then(|| {
+            let pos = order.iter().position(|&idx| idx == i).unwrap();
+            let prev = angle(&entries[order[(pos + order.len() - 1) % order.len()]].anchor);
+            let next = angle(&entries[order[(pos + 1) % order.len()]].anchor);
+            (prev, next)
+        });
         let clear = |anchor: &Point, leader: (Point, Point)| {
+            if neighbors.is_some_and(|(prev, next)| {
+                (angle(anchor) - prev).rem_euclid(TAU) > (next - prev).rem_euclid(TAU)
+            }) {
+                return false;
+            }
             let label = label_box(anchor, entry.w, entry.h);
             let padded = label_box(anchor, entry.w + 2.0 * margin, entry.h + 2.0 * margin);
             !obstacles
@@ -174,15 +186,6 @@ pub(super) fn refine_straight_leaders(
                     if cost >= original_cost - epsilon || !better(score, best_score, epsilon) {
                         continue;
                     }
-                    if matched_margin.is_some() && order.len() > 2 {
-                        let pos = order.iter().position(|&idx| idx == i).unwrap();
-                        let prev =
-                            angle(&entries[order[(pos + order.len() - 1) % order.len()]].anchor);
-                        let next = angle(&entries[order[(pos + 1) % order.len()]].anchor);
-                        if (angle(&anchor) - prev).rem_euclid(TAU) > (next - prev).rem_euclid(TAU) {
-                            continue;
-                        }
-                    }
                     if !clear(&anchor, leader) {
                         continue;
                     }
@@ -214,6 +217,9 @@ pub(super) fn refine_straight_leaders(
                 for &(dy, dx) in &directions {
                     let anchor =
                         Point::new(entry.poi.x() + radius * dx, entry.poi.y() + radius * dy);
+                    if !bbox_x.contains(&anchor.x()) || !bbox_y.contains(&anchor.y()) {
+                        continue;
+                    }
                     let leader = straight_leader(entry, &anchor, pieces, strategy);
                     let length = distance(leader.0, leader.1);
                     if length >= best_score.1 - epsilon || !clear(&anchor, leader) {

@@ -198,18 +198,17 @@ placement](../../concepts/label-placement/index.md).
   | `strategy`  | object                     | Optional; omitted fields keep core defaults (see below).                    |
 
 The `strategy` knobs: `leader.type` is `"straight"` (default) or `"elbow"`;
-`leader.placement` is `"raycast"` (default), `"nearby"`, `"force_directed"`, or `"matched"`
+`leader.placement` is `"raycast"` (default), `"force_directed"`, or `"matched"`
 for straight leaders (ignored for elbow); `leader.margin`/`iterations`/`min_gap`
 tune those;
 `precision` is the pole-of-inaccessibility precision; `tether` is `"poi"`
 (default) or `"boundary"`; `leader_gap` is the gap from label to leader.
 
-Straight strategies refine their exit directions to reduce the
-leader's distance through other exclusive regions, including regions without
-labels. They preserve label clearance and matched angular order. Enclosed
-sources can require some traversal; elbow placement uses separate routing.
-`"nearby"` also searches for shorter leaders into clear gaps near the source
-region, with a penalty for the distance traveled through other regions.
+Straight strategies test alternative exits to reduce traversal through other
+regions. Without a container, they also search for shorter leaders into nearby
+gaps and penalize the distance traveled through other regions. Both passes
+preserve label clearance and matched angular order. Elbow leaders use separate
+column-based routing.
 
 Only regions present in **both** `regions` and `sizes` get a placement. The
 success payload is a `placements` map:
@@ -227,7 +226,7 @@ success payload is a `placements` map:
 }
 ```
 
-`kind` is `interior`, `exterior_raycast`, `exterior_nearby`, `exterior_force_directed`,
+`kind` is `interior`, `exterior_raycast`, `exterior_force_directed`,
 `exterior_elbow`, `exterior_matched`, or `unknown` (forward-compat). `tether`,
 `leader_end`, and `leader_waypoints` appear only for exterior placements that
 need a leader line.

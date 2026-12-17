@@ -198,11 +198,7 @@ const countPlacements = placeLabelsForRegions({
   regions: ellipseFit.regions,
   sizes: countSizes,
   strategy: {
-    leader: {
-      type: "straight",
-      placement: "nearby",
-      margin: countFontSize * 0.2,
-    },
+    leader: { type: "straight", margin: countFontSize * 0.2 },
     leaderGap: countFontSize * 0.2,
   },
 });

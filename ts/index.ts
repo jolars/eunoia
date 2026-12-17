@@ -349,31 +349,25 @@ export interface RegionInput {
  * - `"raycast"` — initialized by a deterministic ray from the diagram centroid
  *   through the region's POI; anchor lands outside the diagram silhouette (or
  *   container, when complement is set), padded by `margin`.
- * - `"nearby"` — starts from raycast, then searches gaps near the source
- *   region for a shorter leader. Crossing other regions adds a cost.
  * - `"forceDirected"` — iterative spring + repulsion solve. Initial
  *   positions come from the raycast, then each label is pulled toward
  *   that "home" by a soft spring while being repelled from other labels
  *   *and* from foreign region polygons (the eunoia-specific bit: ggrepel
  *   can only see labels). Use this when raycast labels visually overlap
  *   unrelated regions or pile up at similar angles.
- * - `"matched"` — boundary-labeling placement. Each label sits on a ring
+ * - `"matched"` — boundary-labeling placement. Each label starts on a ring
  *   that hugs the diagram silhouette, at its own outward angle, with the
  *   angles spread proportionally to each label's width so they don't overlap;
  *   a final 2-opt pass uncrosses any crossing leaders. The leaders are
  *   provably non-crossing and the labels stay close to the diagram. Best for
  *   dense diagrams where raycast leaders cross each other or pile up.
  *
- * All straight strategies refine exit directions to reduce distance
- * through foreign regions, then prefer shorter leaders. The refinement keeps
- * label clearance and matched angular order; enclosed regions can require
- * some traversal. A region without a label still counts as an obstacle.
+ * All three strategies refine exit directions to reduce traversal through
+ * other regions. Without a container, they also search nearby gaps for
+ * shorter leaders, with a penalty for the distance through other regions.
+ * Both passes preserve label clearance and matched angular order.
  */
-export type ExteriorPolicyName =
-  | "raycast"
-  | "nearby"
-  | "forceDirected"
-  | "matched";
+export type ExteriorPolicyName = "raycast" | "forceDirected" | "matched";
 
 /**
  * Where the exterior-leader tether attaches on the source region.
@@ -409,8 +403,9 @@ export type LeaderStrategy =
        */
       placement?: ExteriorPolicyName;
       /**
-       * Clearance from the diagram or container for straight leaders. Omit
-       * for the proportional default of `0.5 * max(label_w, label_h)`.
+       * Margin around the diagram bbox/container, applied to `"raycast"`,
+       * `"forceDirected"`, and `"matched"` placement. Omit to use a per-region
+       * proportional default of `0.5 * max(label_w, label_h)`.
        */
       margin?: number;
       /**
@@ -477,7 +472,6 @@ export interface PlacementStrategy {
 export type PlacementKind =
   | "interior"
   | "exteriorRaycast"
-  | "exteriorNearby"
   | "exteriorForceDirected"
   | "exteriorElbow"
   | "exteriorMatched"
@@ -1438,10 +1432,9 @@ export function venn(options: VennOptions): Layout {
 
 const EXTERIOR_POLICY_MAP: Record<
   ExteriorPolicyName,
-  "Raycast" | "Nearby" | "ForceDirected" | "Matched"
+  "Raycast" | "ForceDirected" | "Matched"
 > = {
   raycast: "Raycast",
-  nearby: "Nearby",
   forceDirected: "ForceDirected",
   matched: "Matched",
 };
@@ -1454,7 +1447,6 @@ const TETHER_SOURCE_MAP: Record<TetherSource, "Poi" | "Boundary"> = {
 const PLACEMENT_KIND_MAP: Record<
   | "Interior"
   | "ExteriorRaycast"
-  | "ExteriorNearby"
   | "ExteriorForceDirected"
   | "ExteriorElbow"
   | "ExteriorMatched"
@@ -1463,7 +1455,6 @@ const PLACEMENT_KIND_MAP: Record<
 > = {
   Interior: "interior",
   ExteriorRaycast: "exteriorRaycast",
-  ExteriorNearby: "exteriorNearby",
   ExteriorForceDirected: "exteriorForceDirected",
   ExteriorElbow: "exteriorElbow",
   ExteriorMatched: "exteriorMatched",
@@ -1562,7 +1553,7 @@ export function placeLabelsForRegions(
     type LeaderPayload =
       | {
           type: "straight";
-          placement?: "Raycast" | "Nearby" | "ForceDirected" | "Matched";
+          placement?: "Raycast" | "ForceDirected" | "Matched";
           margin?: number;
           iterations?: number;
         }

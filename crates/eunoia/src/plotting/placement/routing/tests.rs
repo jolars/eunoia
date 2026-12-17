@@ -265,7 +265,7 @@ fn gallery_straight_leaders_clear_foreign_regions_and_labels() {
 }
 
 #[test]
-fn nearby_uses_clear_space_between_regions() {
+fn straight_leaders_use_clear_space_between_regions() {
     let regions = RegionPolygons::from_map(HashMap::from([
         ("A".parse().unwrap(), vec![rectangle(0.0, -0.5, 0.25, 1.0)]),
         ("B".parse().unwrap(), vec![rectangle(-0.5, -4.0, 0.5, 8.0)]),
@@ -273,24 +273,39 @@ fn nearby_uses_clear_space_between_regions() {
     ]));
     let sizes = HashMap::from([("A".to_string(), (1.0, 1.0))]);
     let margin = Some(0.1);
-    let place = |policy| {
-        place_labels(
+    for (policy, kind) in [
+        (
+            ExteriorPolicy::Raycast { margin },
+            PlacementKind::ExteriorRaycast,
+        ),
+        (
+            ExteriorPolicy::ForceDirected {
+                margin,
+                iterations: None,
+            },
+            PlacementKind::ExteriorForceDirected,
+        ),
+        (
+            ExteriorPolicy::Matched { margin },
+            PlacementKind::ExteriorMatched,
+        ),
+    ] {
+        let placements = place_labels(
             &regions,
             &sizes,
             None,
             &PlacementStrategy::default().leader(LeaderStrategy::Straight(policy)),
-        )
-    };
-    let raycast = place(ExteriorPolicy::Raycast { margin });
-    let nearby = place(ExteriorPolicy::Nearby { margin });
-    let label = &nearby["A"];
-    let padded = label_box(&label.anchor, 1.2, 1.2);
-    assert_eq!(label.kind, PlacementKind::ExteriorNearby);
-    assert!(padded.xmin >= 0.25 && padded.xmax <= 1.8, "{label:?}");
-    assert!(padded.ymin >= -4.0 && padded.ymax <= 4.0, "{label:?}");
-    let length =
-        |p: &crate::plotting::LabelPlacement| distance(p.tether.unwrap(), p.leader_end.unwrap());
-    assert!(length(label) < 0.5 * length(&raycast["A"]));
+        );
+        let label = &placements["A"];
+        let padded = label_box(&label.anchor, 1.2, 1.2);
+        assert_eq!(label.kind, kind);
+        assert!(padded.xmin >= 0.25 && padded.xmax <= 1.8, "{label:?}");
+        assert!(padded.ymin >= -4.0 && padded.ymax <= 4.0, "{label:?}");
+        assert!(
+            distance(label.tether.unwrap(), label.leader_end.unwrap()) < 1.0,
+            "{label:?}"
+        );
+    }
 }
 
 #[test]

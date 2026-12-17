@@ -145,12 +145,11 @@ a render → measure → re-place loop. The `strategy` knobs (`leader`, `precisi
 `tether`, `leaderGap`) and that loop are covered in
 [Label Placement](../../concepts/label-placement/index.md).
 
-Straight strategies refine exit directions to reduce traversal
-through other regions, including regions without labels. The refinement
-preserves label clearance and matched angular order; enclosed sources can
-require some traversal. Elbow leaders use their separate column placement.
-Use `leader: { type: "straight", placement: "nearby" }` to search clear gaps
-near a region and trade short crossings for shorter leaders.
+Straight strategies test alternative exits to reduce traversal through other
+regions. Without a container, they also search for shorter leaders into nearby
+gaps and penalize the distance traveled through other regions. Both passes
+preserve label clearance and matched angular order. Elbow leaders use separate
+column-based placement.
 
 ## `placeSetLabels(options)` {#placesetlabelsoptions}
 
