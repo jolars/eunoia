@@ -4,6 +4,7 @@
 
 ### Features
 
+- **plotting:** default to coverage-based glyph placement ([`f3a7413`](https://github.com/jolars/eunoia/commit/f3a7413d8bb1ab81761120e842491bbdc67b2be7))
 - **plotting:** simplify label placement modes ([`efcb8d1`](https://github.com/jolars/eunoia/commit/efcb8d1fae6b69343b87041e446f36c387a97e58))
 - **plotting:** place callouts in nearby clear space ([`256bac7`](https://github.com/jolars/eunoia/commit/256bac7a2534a381a1bb7b2d25b9dfdfacf7e9ad))
 

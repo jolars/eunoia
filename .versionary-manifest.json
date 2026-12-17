@@ -1,6 +1,6 @@
 {
   "manifest-version": 1,
-  "baseline-sha": "9b335b3f8405686d3ee4159f664a00ae07262c37",
+  "baseline-sha": "f8b5fdb478fe166096106914589211fda5f9528a",
   "release-targets": [
     {
       "path": ".",
@@ -30,5 +30,8 @@
         "."
       ]
     }
+  ],
+  "replaces": [
+    "f8b5fdb478fe166096106914589211fda5f9528a"
   ]
 }
