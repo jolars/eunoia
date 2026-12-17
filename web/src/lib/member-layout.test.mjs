@@ -96,6 +96,15 @@ for (const arrangement of [
   }
 }
 
+test("interior-only placement reports rosters that need an exterior callout", () => {
+  const options = fixture();
+  options.strategy.leader = { type: "interior" };
+  const placed = placeMemberLabels(options);
+  assert.deepEqual(placed.callouts, {});
+  assert.deepEqual(placed.boxes.unplaced, { A: options.labels.A.length });
+  assert.equal(placed.boxes.boxes.B.length, 1);
+});
+
 test("missing, empty, and degenerate regions retain their complete rosters", () => {
   const options = fixture();
   options.layout.regions[0].pieces = [];

@@ -96,6 +96,8 @@ pub enum PlacementKind {
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub enum ExteriorPolicy {
+    /// Standard straight placement, with an optional clearance margin.
+    Automatic { margin: Option<f64> },
     /// Initialized by a deterministic ray from the diagram centroid through
     /// the region's POI; the final exit direction may change to reduce
     /// traversal through foreign regions.
@@ -108,6 +110,7 @@ pub enum ExteriorPolicy {
     /// full label box footprint — width and height — so a long label on a
     /// diagonal ray doesn't dip back into a curving boundary. Falls back
     /// to AABB-based separation when the union is degenerate.
+    #[deprecated(note = "Use LeaderStrategy::straight instead")]
     Raycast { margin: Option<f64> },
     /// Iterative spring/repulsion solve. Initial positions come from the
     /// raycast geometry (so labels start in the right halfspace), then a
@@ -129,6 +132,7 @@ pub enum ExteriorPolicy {
     /// [`ExteriorPolicy::Raycast`]. `iterations = None` selects 200 — fine
     /// for typical 3–5 label exteriors, raise it for crowded diagrams that
     /// haven't converged.
+    #[deprecated(note = "Use LeaderStrategy::straight instead")]
     ForceDirected {
         margin: Option<f64>,
         iterations: Option<usize>,
@@ -151,6 +155,7 @@ pub enum ExteriorPolicy {
     /// proportional default (taken over the exterior labels) as
     /// [`ExteriorPolicy::Raycast`]; it sets the clearance between each label and
     /// the diagram outline.
+    #[deprecated(note = "Use LeaderStrategy::straight instead")]
     Matched { margin: Option<f64> },
 }
 
@@ -227,19 +232,11 @@ pub enum TetherSource {
     Boundary,
 }
 
-/// Leader strategy: the *edge type* drawn between a region and its exterior
-/// label, coupled with the *placement algorithm* that suits that edge type.
-///
-/// This is the user's runtime choice. Picking the edge type picks a placement
-/// algorithm appropriate for it — raycasting, for instance, is a straight-line
-/// construction, so it's only offered for straight leaders.
+/// How to handle labels that do not fit inside their regions.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub enum LeaderStrategy {
-    /// Straight leader lines (a single `tether → leader_end` segment). The
-    /// label is positioned by the chosen exterior solver: [`ExteriorPolicy`]
-    /// — [`ExteriorPolicy::Raycast`] (default) or
-    /// [`ExteriorPolicy::ForceDirected`].
+    /// Straight leader lines. Use [`Self::straight`] for standard placement.
     Straight(ExteriorPolicy),
     /// d3-pie style orthogonal (elbow) leaders. Exterior labels are assigned
     /// to a left or right column, stacked vertically without overlap, and
@@ -247,13 +244,25 @@ pub enum LeaderStrategy {
     /// column-based placement algorithm — it does *not* take an
     /// [`ExteriorPolicy`]. Tuned by [`ElbowOptions`].
     Elbow(ElbowOptions),
+    /// Place only labels whose boxes fit inside their regions. The returned
+    /// map omits labels that cannot fit.
+    InteriorOnly,
+}
+
+impl LeaderStrategy {
+    /// Use straight leaders for labels that need exterior placement. Passing
+    /// `None` uses a margin of half the label's larger dimension.
+    pub fn straight(margin: impl Into<Option<f64>>) -> Self {
+        Self::Straight(ExteriorPolicy::Automatic {
+            margin: margin.into(),
+        })
+    }
 }
 
 impl Default for LeaderStrategy {
-    /// [`LeaderStrategy::Straight`] placed by [`ExteriorPolicy::Raycast`] with
-    /// a proportional margin — straight leaders, raycast placement.
+    /// Straight leaders with a proportional margin.
     fn default() -> Self {
-        LeaderStrategy::Straight(ExteriorPolicy::Raycast { margin: None })
+        Self::straight(None)
     }
 }
 
@@ -261,9 +270,7 @@ impl Default for LeaderStrategy {
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct PlacementStrategy {
-    /// Leader strategy — the edge type and the placement algorithm that
-    /// positions exterior labels. Defaults to straight leaders placed by
-    /// raycasting ([`LeaderStrategy::default`]).
+    /// How to handle labels that cannot fit. Defaults to straight leaders.
     pub leader: LeaderStrategy,
     /// Polylabel-style search precision, in the same units as the region
     /// polygons. Smaller values yield more accurate POIs at higher cost.
@@ -287,7 +294,7 @@ pub struct PlacementStrategy {
 }
 
 impl Default for PlacementStrategy {
-    /// [`LeaderStrategy::default`] (straight leaders, raycast placement with
+    /// [`LeaderStrategy::default`] (straight leaders with
     /// a proportional margin), `precision = 0.01`, POI tether (the rendered
     /// leader runs from the region's POI to the exterior anchor — safe for
     /// any rendering style), and `leader_gap = 0.0`.
@@ -339,6 +346,7 @@ impl PlacementStrategy {
 /// [`LabelPlacement`] back. Regions absent from `sizes`, regions whose key
 /// fails to parse, and regions whose POI cannot be computed (degenerate
 /// input) are omitted from the result map.
+/// [`LeaderStrategy::InteriorOnly`] also omits labels too large for their region.
 ///
 /// # Caveats
 ///
@@ -376,6 +384,7 @@ impl PlacementStrategy {
 ///     assert!(placement.anchor.x().is_finite());
 /// }
 /// ```
+#[allow(deprecated)] // Explicit requests for legacy solvers remain supported.
 pub fn place_labels(
     regions: &RegionPolygons,
     sizes: &HashMap<String, (f64, f64)>,
@@ -390,9 +399,21 @@ pub fn place_labels(
         LeaderStrategy::Elbow(opts) => {
             return place_elbow_labels(regions, sizes, container, strategy, opts);
         }
+        LeaderStrategy::InteriorOnly => {
+            return sizes
+                .iter()
+                .filter_map(|(key, &(w, h))| {
+                    let (_, pieces) = label_region(regions, key, w, h)?;
+                    let placement = interior_label(pieces, w, h, strategy.precision)?;
+                    Some((key.clone(), placement))
+                })
+                .collect();
+        }
     };
     let exterior_kind = match exterior {
-        ExteriorPolicy::Raycast { margin } => ExteriorPlan::Raycast { margin },
+        ExteriorPolicy::Automatic { margin } | ExteriorPolicy::Raycast { margin } => {
+            ExteriorPlan::Raycast { margin }
+        }
         ExteriorPolicy::ForceDirected { margin, iterations } => ExteriorPlan::ForceDirected {
             margin,
             iterations: iterations.unwrap_or(DEFAULT_FORCE_DIRECTED_ITERATIONS),
@@ -447,29 +468,12 @@ pub fn place_labels(
     let is_matched = matches!(exterior_kind, ExteriorPlan::Matched { .. });
 
     for (key, &(w, h)) in sizes {
-        if !(w.is_finite() && h.is_finite()) || w <= 0.0 || h <= 0.0 {
-            continue;
-        }
-        let combo: Combination = match key.parse() {
-            Ok(c) => c,
-            Err(_) => continue,
-        };
-        let Some(pieces) = regions.get(&combo) else {
+        let Some((combo, pieces)) = label_region(regions, key, w, h) else {
             continue;
         };
 
-        // Strict: try interior first, fall through to exterior on miss.
-        if let Some(anchor) = fit_label_in_region(pieces, w, h, strategy.precision) {
-            out.insert(
-                key.clone(),
-                LabelPlacement {
-                    anchor,
-                    kind: PlacementKind::Interior,
-                    tether: None,
-                    leader_end: None,
-                    leader_waypoints: Vec::new(),
-                },
-            );
+        if let Some(placement) = interior_label(pieces, w, h, strategy.precision) {
+            out.insert(key.clone(), placement);
             continue;
         }
 
@@ -682,6 +686,35 @@ fn tether_point(
     }
 }
 
+fn label_region<'a>(
+    regions: &'a RegionPolygons,
+    key: &str,
+    w: f64,
+    h: f64,
+) -> Option<(Combination, &'a [RegionPiece])> {
+    if !(w.is_finite() && h.is_finite()) || w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+    let combo = key.parse().ok()?;
+    let pieces = regions.get(&combo)?;
+    Some((combo, pieces))
+}
+
+fn interior_label(
+    pieces: &[RegionPiece],
+    w: f64,
+    h: f64,
+    precision: f64,
+) -> Option<LabelPlacement> {
+    Some(LabelPlacement {
+        anchor: fit_label_in_region(pieces, w, h, precision)?,
+        kind: PlacementKind::Interior,
+        tether: None,
+        leader_end: None,
+        leader_waypoints: Vec::new(),
+    })
+}
+
 /// Place labels with d3-pie style orthogonal (elbow) leaders.
 ///
 /// Interior-fitting labels anchor at their region POI, exactly as the straight
@@ -732,29 +765,12 @@ fn place_elbow_labels(
     let mut right: Vec<ElbowCand> = Vec::new();
 
     for (key, &(w, h)) in sizes {
-        if !(w.is_finite() && h.is_finite()) || w <= 0.0 || h <= 0.0 {
-            continue;
-        }
-        let combo: Combination = match key.parse() {
-            Ok(c) => c,
-            Err(_) => continue,
-        };
-        let Some(pieces) = regions.get(&combo) else {
+        let Some((combo, pieces)) = label_region(regions, key, w, h) else {
             continue;
         };
 
-        // Interior first — identical to the straight path.
-        if let Some(anchor) = fit_label_in_region(pieces, w, h, strategy.precision) {
-            out.insert(
-                key.clone(),
-                LabelPlacement {
-                    anchor,
-                    kind: PlacementKind::Interior,
-                    tether: None,
-                    leader_end: None,
-                    leader_waypoints: Vec::new(),
-                },
-            );
+        if let Some(placement) = interior_label(pieces, w, h, strategy.precision) {
+            out.insert(key.clone(), placement);
             continue;
         }
 
@@ -2651,6 +2667,7 @@ fn segments_properly_cross(p0: &Point, p1: &Point, p2: &Point, p3: &Point) -> bo
 }
 
 #[cfg(test)]
+#[allow(deprecated)] // Exercise the legacy placement strategies.
 mod tests {
     use super::*;
     use crate::fitter::Fitter;
@@ -2680,14 +2697,28 @@ mod tests {
     }
 
     #[test]
-    fn test_default_strategy_is_raycast() {
+    fn test_default_strategy_is_straight() {
         let s = PlacementStrategy::default();
-        assert!(matches!(
-            s.leader,
-            LeaderStrategy::Straight(ExteriorPolicy::Raycast { margin: None })
-        ));
+        assert_eq!(s.leader, LeaderStrategy::straight(None));
         assert!((s.precision - 0.01).abs() < 1e-12);
         assert_eq!(s.tether, TetherSource::Poi);
+    }
+
+    #[test]
+    fn interior_only_returns_only_labels_that_fit() {
+        let regions = regions_from(vec![
+            (&["A"][..], vec![square_piece_at(0.0, 0.0, 5.0)]),
+            (&["B"][..], vec![square_piece_at(10.0, 0.0, 2.0)]),
+        ]);
+        let sizes = HashMap::from([("A".into(), (1.0, 1.0)), ("B".into(), (3.0, 3.0))]);
+        let straight = place_labels(&regions, &sizes, None, &PlacementStrategy::default());
+        let strategy = PlacementStrategy::default().leader(LeaderStrategy::InteriorOnly);
+        let interior = place_labels(&regions, &sizes, None, &strategy);
+        assert_eq!(
+            interior,
+            HashMap::from([("A".into(), straight["A"].clone())])
+        );
+        assert!(straight["B"].tether.is_some());
     }
 
     #[test]
@@ -4454,17 +4485,16 @@ mod tests {
     }
 
     #[test]
-    fn test_matched_is_not_default() {
-        // The default is still raycast; matched is strictly opt-in.
-        assert!(matches!(
-            PlacementStrategy::default().leader,
-            LeaderStrategy::Straight(ExteriorPolicy::Raycast { .. })
-        ));
+    fn test_default_straight_keeps_raycast_placements() {
         let regions = single_region(&["A"], vec![axis_aligned_square_piece(10.0)]);
         let mut sizes = HashMap::new();
         sizes.insert("A".to_string(), (20.0, 20.0));
         let p = place_labels(&regions, &sizes, None, &PlacementStrategy::default());
         assert_eq!(p.get("A").unwrap().kind, PlacementKind::ExteriorRaycast);
+        let legacy = PlacementStrategy::default().leader(LeaderStrategy::Straight(
+            ExteriorPolicy::Raycast { margin: None },
+        ));
+        assert_eq!(p, place_labels(&regions, &sizes, None, &legacy));
     }
 
     // Four tiny regions at the corners of a 12×12 area; each label is far too

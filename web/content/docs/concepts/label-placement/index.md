@@ -3,8 +3,8 @@
 Eunoia's label placer takes a decomposed diagram plus the dimensions of each
 label and hands back a position per region. Labels that fit inside their region
 anchor at the region's pole of inaccessibility (POI); labels that don't fit are
-placed outside the diagram by the exterior solver of your choice, with a
-`tether` so you can draw a leader line back to the region.
+placed outside the diagram with a `tether` for a leader line, or omitted in
+interior-only mode.
 
 The placer works in the same coordinate frame as the fitted diagram and never
 needs to know anything about your fonts or text metrics; you measure the labels,
@@ -165,90 +165,48 @@ for (i in 1:8) {
 
 ## Strategy Knobs {#strategy-knobs}
 
-The leader strategy ties the **edge type** to the **placement algorithm** that
-suits it. The edge type is `straight`
-(`leader: { type: 'straight', placement: 'raycast' | 'forceDirected' | 'matched' }`)
-or d3-style `elbow` (orthogonal leaders with a column-based placement of their
-own); omit `leader` entirely for the default, straight leaders placed by
-raycasting. For straight leaders the placement chooses how exterior labels are
-positioned:
+Choose what happens when a label does not fit inside its region:
 
-- **`raycast` placement** *(default)*: starts with a deterministic ray from the
-  diagram centroid through the region's POI; anchor lands outside the union
-  polygon of the fitted shapes (or container, if you set one), padded by
-  `margin`. Clearance is checked per-vertex with the label's full footprint, so
-  width and height are honored even on diagonal rays. It is cheap and
-  predictable.
-- **`forceDirected` placement**: warm-starts from the raycast positions, then
-  iterates a soft spring (back to home) plus three repulsions: label-vs-label,
-  label-vs-union-polygon containment along the raycast direction, and
-  label-vs-foreign-region polygon repulsion. Default cap is 200 outer
-  iterations.
-- **`matched` placement**: boundary-labeling. Each label starts on a ring that
-  *hugs the diagram silhouette*, at its own outward (POI) angle; the angles are
-  then *spread proportionally* to each label's width so neighbouring boxes don't
-  overlap, and a final 2-opt pass uncrosses any crossing leaders. The uncrossing
-  makes the leaders provably non-crossing, and the silhouette ring plus
-  proportional spreading keeps the labels close to the diagram— directly
-  targeting the two raycast failure modes (leaders that cross, labels that
-  wander far). The ring grows only when a diagram genuinely has too many labels
-  to seat without overlap.
+| Mode | `strategy.leader.type` | Behavior |
+| ---- | ---------------------- | -------- |
+| Straight (default) | `"straight"` | Move the label into clear space and draw a straight leader. |
+| Elbow | `"elbow"` | Place exterior labels in columns with orthogonal leaders. |
+| Interior only | `"interior"` | Omit labels that do not fit from the returned placements. |
 
-Pick `raycast` for typical n=2..3 diagrams or any case where labels naturally
-spread around the perimeter. Reach for `forceDirected` or `matched` when raycast
-labels visually overlap each other or land on top of unrelated regions, for
-example dense n=4 ellipse diagrams where several intersection regions push their
-labels outward at similar angles; `matched` is the better choice when leader
-**crossings** are the problem, since it eliminates them by construction.
+In Rust, use `LeaderStrategy::straight(None)`, `LeaderStrategy::Elbow` with
+`ElbowOptions`, or `LeaderStrategy::InteriorOnly`. In JavaScript, pass
+`showUnplacedLabels: false` to `toSvg` with the interior-only placements to
+hide labels that could not be placed.
 
-The two examples below are the same n=4 spec under each strategy. Drag the page
-wider to see them side by side; the difference is visible mostly when labels
-need exterior placement.
+The legacy `leader.placement` values `"raycast"`, `"forceDirected"`, and
+`"matched"` are deprecated and still accepted. Omit `placement` for standard
+straight leaders.
 
 ::: {.component name="eunoia" #docs-concepts-label-placement-1
-props='{"component":"diagram","props":{"sets":{"A":10,"B":10,"C":10,"D":10,"A&B":4,"A&C":4,"A&D":4,"B&C":4,"B&D":4,"C&D":4,"A&B&C":1.5,"A&B&D":1.5,"A&C&D":1.5,"B&C&D":1.5,"A&B&C&D":0.5},"shape":"ellipse","strategy":"raycast","caption":"Raycast
-(default). Exterior labels follow the centroid→POI ray; collisions are resolved
-by a sweep that nudges along the perimeter."}}'}
+props='{"component":"diagram","props":{"sets":{"A":10,"B":10,"C":10,"D":10,"A&B":4,"A&C":4,"A&D":4,"B&C":4,"B&D":4,"C&D":4,"A&B&C":1.5,"A&B&D":1.5,"A&C&D":1.5,"B&C&D":1.5,"A&B&C&D":0.5},"shape":"ellipse","strategy":"straight","caption":"Straight leaders connect labels that need exterior positions."}}'}
 
-Raycast (default). Exterior labels follow the centroid→POI ray; collisions are
-resolved by a sweep that nudges along the perimeter.
+Straight leaders connect labels that need exterior positions.
 
 :::
 
 ::: {.component name="eunoia" #docs-concepts-label-placement-2
-props='{"component":"diagram","props":{"sets":{"A":10,"B":10,"C":10,"D":10,"A&B":4,"A&C":4,"A&D":4,"B&C":4,"B&D":4,"C&D":4,"A&B&C":1.5,"A&B&D":1.5,"A&C&D":1.5,"B&C&D":1.5,"A&B&C&D":0.5},"shape":"ellipse","strategy":"forceDirected","caption":"ForceDirected.
-Same warm-start positions, then iterated against label–label and label–region
-repulsion."}}'}
+props='{"component":"diagram","props":{"sets":{"A":10,"B":10,"C":10,"D":10,"A&B":4,"A&C":4,"A&D":4,"B&C":4,"B&D":4,"C&D":4,"A&B&C":1.5,"A&B&D":1.5,"A&C&D":1.5,"B&C&D":1.5,"A&B&C&D":0.5},"shape":"ellipse","strategy":"elbow","caption":"Elbow leaders arrange exterior labels in columns."}}'}
 
-ForceDirected. Same warm-start positions, then iterated against label–label and
-label–region repulsion.
+Elbow leaders arrange exterior labels in columns.
 
 :::
 
 ::: {.component name="eunoia" #docs-concepts-label-placement-3
-props='{"component":"diagram","props":{"sets":{"A":10,"B":10,"C":10,"D":10,"A&B":4,"A&C":4,"A&D":4,"B&C":4,"B&D":4,"C&D":4,"A&B&C":1.5,"A&B&D":1.5,"A&C&D":1.5,"B&C&D":1.5,"A&B&C&D":0.5},"shape":"ellipse","strategy":"matched","caption":"Matched
-(boundary labeling). Labels are assigned to a ring of slots by an
-order-preserving, shortest-total-leader matching, so the leaders never cross and
-stay close to the diagram."}}'}
+props='{"component":"diagram","props":{"sets":{"A":10,"B":10,"C":10,"D":10,"A&B":4,"A&C":4,"A&D":4,"B&C":4,"B&D":4,"C&D":4,"A&B&C":1.5,"A&B&D":1.5,"A&C&D":1.5,"B&C&D":1.5,"A&B&C&D":0.5},"shape":"ellipse","strategy":"interior","caption":"Interior only shows labels whose boxes fit."}}'}
 
-Matched (boundary labeling). Labels are assigned to a ring of slots by an
-order-preserving, shortest-total-leader matching, so the leaders never cross and
-stay close to the diagram.
+Interior only shows labels whose boxes fit.
 
 :::
 
-Strategy knobs (defaults in parentheses). `margin` and `iterations` live on the
-`leader` object alongside `type`/`placement`; the rest sit on the strategy
-itself:
+Placement controls:
 
-- `leader.margin` *(per-label proportional: `0.5 * max(w, h)`)*: padding between
-  the diagram bbox/container and the label. The default scales with each label's
-  own size, so a long string like `A&B&C&D` ends up further out than a short
-  one. Override with a fixed value (e.g. `margin: 2`) when you want every
-  exterior label flush to the diagram regardless of length.
-- `leader.iterations` *(200, `forceDirected` only)*: outer iteration cap; inner
-  label-vs-label sweep loops to disjointness so spring re-overlap doesn't leak
-  into the converged result.
+- `leader.margin`: clearance for exterior labels. Straight leaders default to
+  half the label's larger dimension.
 - `precision` *(0.01)*: polylabel-style search precision for the interior
   fit-check; smaller is more accurate, costlier.
 - `tether` *(`'poi'`)*: where the exterior leader tether attaches on the source

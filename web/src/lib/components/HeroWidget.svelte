@@ -293,7 +293,7 @@
         regions,
         sizes: paddedSizes,
         strategy: {
-          leader: { type: "straight", placement: "raycast", margin: 2 },
+          leader: { type: "straight", margin: 2 },
           precision: 0.05,
         },
       });

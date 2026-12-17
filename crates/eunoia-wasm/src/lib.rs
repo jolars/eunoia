@@ -2707,16 +2707,13 @@ pub fn generate_venn_regions_rotated_rectangles(
 ///
 /// `sizes_json` is `{ combination: [w, h] }`.
 ///
-/// `strategy_json` is an optional JSON object — when `None`, the default
-/// straight-leader / raycast strategy is used. The accepted shape is:
+/// `strategy_json` is an optional JSON object. Straight leaders are the default:
 ///
 /// ```json
 /// {
 ///   "leader": {
 ///     "type": "straight",
-///     "placement": "Raycast" | "ForceDirected" | "Matched",
-///     "margin": 5.0,
-///     "iterations": 200
+///     "margin": 5.0
 ///   },
 ///   "precision": 0.01,
 ///   "tether": "Poi" | "Boundary",
@@ -2724,16 +2721,11 @@ pub fn generate_venn_regions_rotated_rectangles(
 /// }
 /// ```
 ///
-/// `leader` ties the edge type to its placement algorithm. `type` is
-/// `"straight"` (omit `leader` entirely for the default) or `"elbow"`; for
-/// straight leaders the `placement` selects the exterior solver — `"Raycast"`
-/// (default), `"ForceDirected"`, or `"Matched"` (boundary-labeling: an
-/// order-preserving, crossing-free slot ring). `margin` applies to all three
-/// (the per-region proportional default kicks in when omitted). `iterations`
-/// only affects `ForceDirected` (defaults to 200). `leaderGap` is the visible
-/// gap (in the same coordinate
-/// units as the label sizes) between the leader-line tip and the label's
-/// bounding box; defaults to `0.0` (leader stops exactly at the box edge).
+/// `leader.type` is `"straight"`, `"elbow"`, or `"interior"`. Interior mode
+/// omits labels that cannot fit. The deprecated straight `placement` tokens
+/// `"Raycast"`, `"ForceDirected"`, and `"Matched"` remain accepted.
+/// `leaderGap` is the gap between the leader tip and the label's bounding box.
+/// It defaults to `0.0`, in the same coordinate units as the label sizes.
 /// Negative values are clamped to `0.0`.
 ///
 /// All three straight strategies refine their final exit directions to reduce
@@ -2748,8 +2740,9 @@ pub fn generate_venn_regions_rotated_rectangles(
 /// on the label's bounding box where the leader line should terminate.
 /// `leaderWaypoints` are the intermediate vertices of the leader polyline
 /// between `tether` and `leaderEnd`; absent for straight leaders (draw
-/// `tether → leaderEnd` directly) and populated by future elbow leaders.
+/// `tether → leaderEnd` directly) and populated for elbow leaders.
 #[wasm_bindgen]
+#[allow(deprecated)] // Legacy solver names remain accepted on the wire.
 pub fn place_region_labels(
     polygons_json: String,
     container_json: Option<String>,
@@ -2778,18 +2771,13 @@ pub fn place_region_labels(
         height: f64,
     }
 
-    /// Leader strategy: the edge type plus the placement algorithm for it.
-    /// Mirrors [`eunoia::plotting::LeaderStrategy`]. `type: "straight"`
-    /// (default) uses `placement` to select the straight-edge exterior
-    /// solver; `type: "elbow"` uses the column-based orthogonal-leader
-    /// algorithm (`placement`/`iterations` are ignored).
+    /// Label placement mode and legacy straight solver options.
     #[derive(serde::Deserialize, Default)]
     #[serde(default)]
     struct LeaderJson {
-        /// Edge type: `"straight"` (default) or `"elbow"`.
+        /// Mode: `"straight"` (default), `"elbow"`, or `"interior"`.
         r#type: Option<String>,
-        /// Placement algorithm for straight leaders: `"Raycast"` (default),
-        /// `"ForceDirected"`, or `"Matched"`. Ignored for `"elbow"`.
+        /// Deprecated solver override for straight leaders.
         placement: Option<String>,
         /// Margin around the diagram (both edge types).
         margin: Option<f64>,
@@ -2804,7 +2792,7 @@ pub fn place_region_labels(
     #[derive(serde::Deserialize, Default)]
     #[serde(default)]
     struct StrategyJson {
-        /// Leader strategy. Absent → straight leaders with raycast placement.
+        /// Leader strategy. Absent → standard straight leaders.
         leader: Option<LeaderJson>,
         precision: Option<f64>,
         /// `"Poi"` (default) or `"Boundary"`; controls where the exterior
@@ -2855,7 +2843,10 @@ pub fn place_region_labels(
     let leader = match leader_in.r#type.as_deref() {
         None | Some("straight") => {
             let exterior = match leader_in.placement.as_deref() {
-                None | Some("Raycast") => ExteriorPolicy::Raycast {
+                None => ExteriorPolicy::Automatic {
+                    margin: leader_in.margin,
+                },
+                Some("Raycast") => ExteriorPolicy::Raycast {
                     margin: leader_in.margin,
                 },
                 Some("ForceDirected") => ExteriorPolicy::ForceDirected {
@@ -2878,9 +2869,10 @@ pub fn place_region_labels(
                 .margin(leader_in.margin)
                 .min_gap(leader_in.min_gap),
         ),
+        Some("interior") => LeaderStrategy::InteriorOnly,
         Some(other) => {
             return Err(JsValue::from_str(&format!(
-                "invalid strategy.leader.type '{other}' (expected 'straight' or 'elbow')"
+                "invalid strategy.leader.type '{other}' (expected 'straight', 'elbow', or 'interior')"
             )));
         }
     };

@@ -20,8 +20,14 @@
      * frame, and the leftover universe surfaces as the `""` region.
      */
     complement?: number;
-    /** Exterior placement strategy. Default `"raycast"`. */
-    strategy?: "raycast" | "forceDirected" | "matched";
+    /** Label placement mode. Default `"straight"`. */
+    strategy?:
+      | "straight"
+      | "elbow"
+      | "interior"
+      | "raycast"
+      | "forceDirected"
+      | "matched";
     /**
      * Draw each **set's** name outside its own shape (`placeSetLabels`)
      * instead of inside the diagram. Single-set region labels are dropped
@@ -56,7 +62,7 @@
     inputType = "exclusive",
     shape = "ellipse",
     complement,
-    strategy = "raycast",
+    strategy = "straight",
     setLabels = false,
     seed = 42,
     caption,
@@ -297,7 +303,12 @@
         regions,
         sizes: paddedSizes,
         strategy: {
-          leader: { type: "straight", placement: strategy, margin },
+          leader:
+            strategy === "interior"
+              ? { type: "interior" }
+              : strategy === "elbow" || strategy === "straight"
+                ? { type: strategy, margin }
+                : { type: "straight", placement: strategy, margin },
           precision: 0.05,
         },
       });
@@ -463,7 +474,7 @@
           />
         {/if}
         {#each regions as region}
-          {#if region.combination !== "" && !(setLabels && !region.combination.includes("&"))}
+          {#if region.combination !== "" && !(setLabels && !region.combination.includes("&")) && (strategy !== "interior" || placements[region.combination])}
             {@const p = placements[region.combination]}
             {@const isExterior = p?.kind !== undefined && p.kind !== "interior"}
             {@const anchor = p?.anchor ?? region.labelAnchor}

@@ -127,7 +127,10 @@ abstract, centered units—compute a bounding box for your `viewBox`.
 
 Places one label per region, choosing interior or exterior positions (with
 leader lines) based on whether each region can hold its measured label. Returns
-`Record<string, LabelPlacement>` keyed by combination.
+`Record<string, LabelPlacement>` keyed by combination. Choose `"straight"`
+(default), `"elbow"`, or `"interior"` for `strategy.leader.type`. Interior-only
+placement omits labels that cannot fit. Set `showUnplacedLabels: false` when
+passing those placements to `toSvg` to hide the omitted labels.
 
 ```js
 import { placeLabelsForRegions } from "@jolars/eunoia";
@@ -150,6 +153,9 @@ regions. Without a container, they also search for shorter leaders into nearby
 gaps and penalize the distance traveled through other regions. Both passes
 preserve label clearance and matched angular order. Elbow leaders use separate
 column-based placement.
+
+Explicit straight solver choices in `leader.placement` are deprecated. Omit
+that option to use standard straight placement.
 
 ## `placeSetLabels(options)` {#placesetlabelsoptions}
 

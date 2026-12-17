@@ -186,7 +186,7 @@ placement](../../concepts/label-placement/index.md).
   },
   "sizes": { "A": [0.4, 0.2], "A&B": [0.3, 0.15] },
   "container": { "x": -2, "y": -1.5, "width": 4, "height": 3 },
-  "strategy": { "leader": { "type": "straight", "placement": "raycast" }, "tether": "poi" }
+  "strategy": { "leader": { "type": "straight" }, "tether": "poi" }
 }
 ```
 
@@ -197,12 +197,14 @@ placement](../../concepts/label-placement/index.md).
   | `container` | `{x, y, width, height}`    | Optional bounding frame.                                                    |
   | `strategy`  | object                     | Optional; omitted fields keep core defaults (see below).                    |
 
-The `strategy` knobs: `leader.type` is `"straight"` (default) or `"elbow"`;
-`leader.placement` is `"raycast"` (default), `"force_directed"`, or `"matched"`
-for straight leaders (ignored for elbow); `leader.margin`/`iterations`/`min_gap`
-tune those;
-`precision` is the pole-of-inaccessibility precision; `tether` is `"poi"`
-(default) or `"boundary"`; `leader_gap` is the gap from label to leader.
+Set `leader.type` to `"straight"` (default), `"elbow"`, or `"interior"`. The
+interior mode omits labels that do not fit from the returned map. The deprecated
+`leader.placement` values (`"raycast"`, `"force_directed"`, and `"matched"`)
+remain available for callers that explicitly choose a straight solver.
+
+Set `leader.margin` to control clearance or `leader.min_gap` to space elbow
+labels. `tether` chooses `"poi"` (default) or `"boundary"`. `leader_gap` sets
+the gap from label to leader, and `precision` controls interior search accuracy.
 
 Straight strategies test alternative exits to reduce traversal through other
 regions. Without a container, they also search for shorter leaders into nearby

@@ -43,6 +43,7 @@ test("straight leaders use the gaps near the clinical diagram's narrow overlaps"
     "DAS28&SE": { w: 0.97, h: 0.77 },
   };
   for (const [placement, kind] of [
+    [undefined, "exteriorRaycast"],
     ["raycast", "exteriorRaycast"],
     ["forceDirected", "exteriorForceDirected"],
     ["matched", "exteriorMatched"],
@@ -64,6 +65,15 @@ test("straight leaders use the gaps near the clinical diagram's narrow overlaps"
       assert.equal(result[key].kind, "interior");
     }
   }
+  const interior = placeLabelsForRegions({
+    regions,
+    sizes,
+    strategy: { leader: { type: "interior" } },
+  });
+  assert.deepEqual(Object.keys(interior).sort(), [
+    "Anti-CCP&Treat",
+    "DAS28&SE",
+  ]);
 });
 
 test("nested set label stays inside enclosing set through TS and WASM", () => {

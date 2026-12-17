@@ -158,6 +158,8 @@ export function placeMemberLabels(options: MemberLayoutOptions): MemberLayout {
     const placement = placements[key];
     if (placement) {
       callouts[key] = { ...blocks[key], placement };
+    } else if (options.strategy.leader?.type === "interior") {
+      (boxes.unplaced ??= {})[key] = labels[key].length;
     } else {
       unattached.push(key);
     }

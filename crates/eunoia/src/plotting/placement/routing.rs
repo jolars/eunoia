@@ -54,6 +54,7 @@ pub(super) fn refine_straight_leaders(
             })
         })
         .collect();
+    #[allow(deprecated)] // Legacy matched placement still preserves label order.
     let matched_margin = match strategy.leader {
         LeaderStrategy::Straight(ExteriorPolicy::Matched { margin }) => {
             Some(margin.unwrap_or_else(|| {
@@ -369,4 +370,5 @@ fn segment_length_in_piece(start: Point, end: Point, obstacle: &Obstacle<'_>, ep
 }
 
 #[cfg(test)]
+#[allow(deprecated)] // Exercise all legacy strategies.
 mod tests;

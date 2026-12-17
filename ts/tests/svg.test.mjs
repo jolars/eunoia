@@ -375,6 +375,21 @@ test("empty or nullish tooltip return adds no <title>", () => {
   );
 });
 
+test("interior-only rendering skips region labels without a placement", () => {
+  const opts = { showCounts: true, showUnplacedLabels: false };
+  const missing = svgBody(regionLayout(), opts);
+  assert.match(missing, /<path /);
+  assert.doesNotMatch(missing, /<text /);
+  const fitted = svgBody(regionLayout(), {
+    ...opts,
+    placements: {
+      A: { kind: "interior", anchor: { x: 5, y: 5 }, leaderWaypoints: [] },
+    },
+  });
+  assert.match(fitted, />A<\/text>/);
+  assert.match(fitted, />5\.00<\/text>/);
+});
+
 test("interactive emits data-combination/data-area on fills but not strokes", () => {
   const svg = svgBody(regionLayout(), { interactive: true, strokeWidth: 1 });
   // Fill path carries the data attributes.

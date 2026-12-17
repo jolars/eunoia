@@ -4,6 +4,7 @@
     GlyphPlacements,
     LabelPlacement,
     LabelSize,
+    PlacementStrategy,
     Region,
     Rect,
     SetOutline,
@@ -235,12 +236,19 @@
     measuredSetSizes = setBoxes;
   });
 
-  // Per-region placement from the eunoia core (wasm). Defaults to
-  // `Strict + Raycast`: each region's label sits at its POI when the box fits
-  // inside the polygon, otherwise the anchor is raycast outside the diagram
-  // bbox (or container, when complement is set) with a leader back to the POI.
-  // Empty until the first DOM measurement runs; the serializer then falls back
-  // to each region's own POI for unplaced regions.
+  let regionLabelStrategy: PlacementStrategy = $derived.by(() => {
+    const mode = style.labelPlacement;
+    return {
+      leader:
+        mode === "straight" || mode === "elbow" || mode === "interior"
+          ? { type: mode }
+          : { type: "straight", placement: mode },
+      precision: Math.max(0.05, style.labelSize * 0.05),
+      tether: style.labelTether,
+      leaderGap: style.labelSize * 0.25,
+    };
+  });
+
   let baseRegionPlacements: Record<string, LabelPlacement> = $derived.by(() => {
     if (!result || result.layout.mode !== "regions") return {};
     const sizes = measuredSizes;
@@ -250,17 +258,7 @@
         regions: result.layout.regions,
         container: result.layout.container,
         sizes,
-        strategy: {
-          leader:
-            style.labelPlacement === "elbow"
-              ? { type: "elbow" }
-              : { type: "straight", placement: style.labelPlacement },
-          precision: Math.max(0.05, style.labelSize * 0.05),
-          tether: style.labelTether,
-          // Stop the leader a fraction of a glyph-height short of the text box
-          // edge so the line doesn't kiss the glyph contours.
-          leaderGap: style.labelSize * 0.25,
-        },
+        strategy: regionLabelStrategy,
       });
     } catch (err) {
       console.warn("[place] failed, falling back to region POIs:", err);
@@ -489,15 +487,7 @@
           gap: style.glyphGap,
           seed: style.glyphSeed,
         },
-        strategy: {
-          leader:
-            style.labelPlacement === "elbow"
-              ? { type: "elbow" }
-              : { type: "straight", placement: style.labelPlacement },
-          precision: Math.max(0.05, style.labelSize * 0.05),
-          tether: style.labelTether,
-          leaderGap: style.labelSize * 0.25,
-        },
+        strategy: regionLabelStrategy,
         setSizes: setLabelsOutside ? measuredSetSizes : undefined,
         padding: style.labelSize * 0.15,
       });
@@ -557,6 +547,7 @@
     legend: { show: style.showLegend, position: style.legendPosition },
     padding: PADDING,
     placements: regionPlacements,
+    showUnplacedLabels: style.labelPlacement !== "interior",
     labelSizes: measuredSizes,
     setLabelPlacements,
     setLabelSizes: measuredSetSizes,

@@ -234,33 +234,42 @@
       for="labelPlacement"
       class="block text-xs font-medium text-muted mb-1"
     >
-      Exterior label solver
+      Region label placement
     </label>
     <select
       id="labelPlacement"
       bind:value={appState.style.labelPlacement}
       class="w-full px-2 py-1.5 text-sm border border-line rounded"
     >
-      <option value="raycast">Raycast</option>
-      <option value="forceDirected">Force-directed</option>
-      <option value="matched">Matched (boundary labeling)</option>
-      <option value="elbow">Elbow (columns)</option>
+      <option value="straight">Straight leaders</option>
+      <option value="elbow">Elbow leaders</option>
+      <option value="interior">Interior only</option>
+      {#if appState.style.labelPlacement === "raycast" || appState.style.labelPlacement === "forceDirected" || appState.style.labelPlacement === "matched"}
+        <option value={appState.style.labelPlacement} disabled>
+          {appState.style.labelPlacement} (deprecated)
+        </option>
+      {/if}
     </select>
   </div>
 
-  <div>
-    <label for="labelTether" class="block text-xs font-medium text-muted mb-1">
-      Leader tether
-    </label>
-    <select
-      id="labelTether"
-      bind:value={appState.style.labelTether}
-      class="w-full px-2 py-1.5 text-sm border border-line rounded"
-    >
-      <option value="poi">Region POI (deep inside)</option>
-      <option value="boundary">Polygon edge</option>
-    </select>
-  </div>
+  {#if appState.style.labelPlacement !== "interior"}
+    <div>
+      <label
+        for="labelTether"
+        class="block text-xs font-medium text-muted mb-1"
+      >
+        Leader tether
+      </label>
+      <select
+        id="labelTether"
+        bind:value={appState.style.labelTether}
+        class="w-full px-2 py-1.5 text-sm border border-line rounded"
+      >
+        <option value="poi">Region POI (deep inside)</option>
+        <option value="boundary">Polygon edge</option>
+      </select>
+    </div>
+  {/if}
 
   {#if appState.style.showLegend}
     <div>

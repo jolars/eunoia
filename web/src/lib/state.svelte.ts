@@ -56,7 +56,7 @@ const DEFAULT_STYLE: DiagramStyle = {
   strokeWidth: 0.5,
   labelSize: 6,
   showCounts: false,
-  labelPlacement: "raycast",
+  labelPlacement: "straight",
   setLabelMode: "inside",
   labelTether: "boundary",
   glyphMode: "none",

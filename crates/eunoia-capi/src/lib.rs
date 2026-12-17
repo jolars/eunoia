@@ -884,12 +884,8 @@ struct RectIn {
     height: f64,
 }
 
-/// Leader strategy: the edge type plus the placement algorithm for it. All
-/// fields optional. `r#type` is `"straight"` (default) or `"elbow"`;
-/// `placement` selects the straight-edge exterior solver (`"raycast"` default,
-/// `"force_directed"`, or `"matched"`) and is ignored for `"elbow"`. `margin`
-/// applies to both edge types; `iterations` only to `force_directed`; `min_gap`
-/// only to `elbow`.
+/// Label placement mode: `"straight"` (default), `"elbow"`, or `"interior"`.
+/// The legacy `placement` and `iterations` fields tune explicit straight solvers.
 #[derive(serde::Deserialize, Default)]
 #[serde(default)]
 struct LeaderIn {
@@ -901,7 +897,7 @@ struct LeaderIn {
 }
 
 /// Placement strategy. All fields optional; omitted fields keep the core
-/// defaults (straight leaders, raycast placement, POI tether).
+/// defaults (straight leaders, POI tether).
 #[derive(serde::Deserialize, Default)]
 #[serde(default)]
 struct StrategyIn {
@@ -957,13 +953,17 @@ fn parse_tether(name: &str) -> Result<TetherSource, String> {
 /// Resolve an optional [`StrategyIn`] into a core [`PlacementStrategy`],
 /// validating every enum token up front so a bad value errors regardless of the
 /// rest of the input (mirroring `FitConfig::from_input`).
+#[allow(deprecated)] // Legacy solver names remain accepted on the wire.
 fn strategy_from_input(strategy: Option<StrategyIn>) -> Result<PlacementStrategy, String> {
     let strategy = strategy.unwrap_or_default();
     let leader_in = strategy.leader.unwrap_or_default();
     let leader = match leader_in.r#type.as_deref() {
         None | Some("straight") => {
             let exterior = match leader_in.placement.as_deref() {
-                None | Some("raycast") => ExteriorPolicy::Raycast {
+                None => ExteriorPolicy::Automatic {
+                    margin: leader_in.margin,
+                },
+                Some("raycast") => ExteriorPolicy::Raycast {
                     margin: leader_in.margin,
                 },
                 Some("force_directed") => ExteriorPolicy::ForceDirected {
@@ -986,9 +986,10 @@ fn strategy_from_input(strategy: Option<StrategyIn>) -> Result<PlacementStrategy
                 .margin(leader_in.margin)
                 .min_gap(leader_in.min_gap),
         ),
+        Some("interior") => LeaderStrategy::InteriorOnly,
         Some(other) => {
             return Err(format!(
-                "invalid leader type '{other}' (want straight|elbow)"
+                "invalid leader type '{other}' (want straight|elbow|interior)"
             ));
         }
     };
@@ -2203,6 +2204,18 @@ mod tests {
             "elbow leader should carry waypoints, got {:?}",
             v["placements"]["A"]
         );
+    }
+
+    #[test]
+    fn place_labels_interior_only_omits_oversized_labels() {
+        let sizes = serde_json::json!({ "A": [0.2, 0.2], "B": [10.0, 10.0] });
+        let strategy = serde_json::json!({ "leader": { "type": "interior" } });
+        let out = call(eunoia_place_labels, &place_input(sizes, Some(strategy)));
+        let value: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(value["ok"], true);
+        let placements = value["placements"].as_object().unwrap();
+        assert_eq!(placements.len(), 1);
+        assert_eq!(placements["A"]["kind"], "interior");
     }
 
     #[test]

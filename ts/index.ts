@@ -343,29 +343,8 @@ export interface RegionInput {
 }
 
 /**
- * Exterior fallback solver used when a label doesn't fit inside its
- * region.
- *
- * - `"raycast"` — initialized by a deterministic ray from the diagram centroid
- *   through the region's POI; anchor lands outside the diagram silhouette (or
- *   container, when complement is set), padded by `margin`.
- * - `"forceDirected"` — iterative spring + repulsion solve. Initial
- *   positions come from the raycast, then each label is pulled toward
- *   that "home" by a soft spring while being repelled from other labels
- *   *and* from foreign region polygons (the eunoia-specific bit: ggrepel
- *   can only see labels). Use this when raycast labels visually overlap
- *   unrelated regions or pile up at similar angles.
- * - `"matched"` — boundary-labeling placement. Each label starts on a ring
- *   that hugs the diagram silhouette, at its own outward angle, with the
- *   angles spread proportionally to each label's width so they don't overlap;
- *   a final 2-opt pass uncrosses any crossing leaders. The leaders are
- *   provably non-crossing and the labels stay close to the diagram. Best for
- *   dense diagrams where raycast leaders cross each other or pile up.
- *
- * All three strategies refine exit directions to reduce traversal through
- * other regions. Without a container, they also search nearby gaps for
- * shorter leaders, with a penalty for the distance through other regions.
- * Both passes preserve label clearance and matched angular order.
+ * Legacy explicit solver choices for straight leaders.
+ * @deprecated Use `{ type: "straight" }` with no solver specified.
  */
 export type ExteriorPolicyName = "raycast" | "forceDirected" | "matched";
 
@@ -383,34 +362,24 @@ export type ExteriorPolicyName = "raycast" | "forceDirected" | "matched";
  */
 export type TetherSource = "poi" | "boundary";
 
-/**
- * Leader strategy: the *edge type* drawn between a region and its exterior
- * label, coupled with the *placement algorithm* that suits that edge type.
- * Picking the edge type picks an appropriate placement algorithm —
- * raycasting, for instance, is a straight-line construction, so it's only
- * offered for straight leaders.
- *
- * Two edge types: `"straight"` (raycast / force-directed placement) and
- * d3-pie style `"elbow"` (orthogonal leaders with a column-based placement
- * algorithm of their own).
- */
+/** How to handle labels whose measured boxes do not fit inside their regions. */
 export type LeaderStrategy =
   | {
       /** Straight leader lines (a single `tether → leaderEnd` segment). */
       type: "straight";
       /**
-       * Placement algorithm for straight leaders. Default `"raycast"`.
+       * Explicit legacy solver choice.
+       * @deprecated Omit this option to use standard straight placement.
        */
       placement?: ExteriorPolicyName;
       /**
-       * Margin around the diagram bbox/container, applied to `"raycast"`,
-       * `"forceDirected"`, and `"matched"` placement. Omit to use a per-region
-       * proportional default of `0.5 * max(label_w, label_h)`.
+       * Clearance from the diagram or container. The standard straight
+       * strategy defaults to half the label's larger dimension.
        */
       margin?: number;
       /**
-       * Iteration cap for the `"forceDirected"` placement. Ignored otherwise.
-       * Defaults to 200; raise for crowded diagrams that haven't converged.
+       * Iteration cap for the legacy `"forceDirected"` placement.
+       * @deprecated Omit this option to use standard straight placement.
        */
       iterations?: number;
     }
@@ -433,13 +402,15 @@ export type LeaderStrategy =
        * column. Omit for a default of `1.5 *` the taller neighbour's height.
        */
       minGap?: number;
+    }
+  | {
+      /** Omit labels whose boxes do not fit inside their regions. */
+      type: "interior";
     };
 
 export interface PlacementStrategy {
   /**
-   * Leader strategy — the edge type and the placement algorithm for
-   * exterior labels. Omit for the default: straight leaders placed by
-   * raycasting.
+   * How to handle labels that cannot fit. Defaults to straight leaders.
    */
   leader?: LeaderStrategy;
   /** Polylabel-style search precision. Default `0.01`. */
@@ -1464,21 +1435,16 @@ const PLACEMENT_KIND_MAP: Record<
 /**
  * Place a label per region.
  *
- * Returns a position for **every** requested region. The returned
+ * Returns a position for each requested region that can be placed. With
+ * `strategy.leader.type = "interior"`, labels that do not fit are omitted.
+ * The returned
  * [`LabelPlacement.kind`] tells the renderer whether the anchor is inside
  * the region (`"interior"`) or outside it (`"exteriorRaycast"` /
  * `"exteriorForceDirected"`), in which case `tether` points back into the
  * region so callers can draw a leader line.
  *
- * The default strategy uses the raycast exterior solver — anchor at the
- * POI when the label fits inside the region, otherwise raycast from the
- * diagram centroid through the POI to land outside the diagram bbox (or
- * container, when complement is set), padded by a per-label proportional
- * margin. Straight strategies then refine exit directions to reduce traversal
- * through foreign regions. Switch to
- * `strategy.leader = { type: "straight", placement: "forceDirected" }` for crowded
- * diagrams where the raycast solver lands labels on top of unrelated
- * regions.
+ * Straight leaders are the default. The placer checks for room near each
+ * region and considers label collisions and crossings when routing leaders.
  *
  * @example
  * ```ts
@@ -1557,7 +1523,8 @@ export function placeLabelsForRegions(
           margin?: number;
           iterations?: number;
         }
-      | { type: "elbow"; margin?: number; minGap?: number };
+      | { type: "elbow"; margin?: number; minGap?: number }
+      | { type: "interior" };
     const payload: {
       leader?: LeaderPayload;
       precision?: number;
@@ -1571,6 +1538,8 @@ export function placeLabelsForRegions(
         if (leader.margin !== undefined) leaderPayload.margin = leader.margin;
         if (leader.minGap !== undefined) leaderPayload.minGap = leader.minGap;
         payload.leader = leaderPayload;
+      } else if (leader.type === "interior") {
+        payload.leader = { type: "interior" };
       } else {
         const leaderPayload: LeaderPayload = { type: "straight" };
         if (leader.placement !== undefined) {

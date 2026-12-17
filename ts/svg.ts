@@ -422,6 +422,8 @@ export interface ToSvgOptions {
    * layout's built-in anchors.
    */
   placements?: Record<string, LabelPlacement>;
+  /** Draw region labels without placements at their built-in anchors. Default `true`. */
+  showUnplacedLabels?: boolean;
   /**
    * Measured label sizes keyed by combination, used to expand the `viewBox`
    * around exterior labels. Pair with {@link ToSvgOptions.placements}.
@@ -923,6 +925,7 @@ interface Resolved {
   complementLabel: string;
   hasContainer: boolean;
   showLabels: boolean;
+  showUnplacedLabels: boolean;
   showCounts: boolean;
   counts?: Record<string, number>;
   formatCount: (v: number) => string;
@@ -994,6 +997,7 @@ function resolve(layout: Layout, opts: ToSvgOptions): Resolved {
     complementLabel: opts.complementLabel ?? "Complement",
     hasContainer: !!layout.container,
     showLabels: opts.showLabels ?? true,
+    showUnplacedLabels: opts.showUnplacedLabels ?? true,
     showCounts: opts.showCounts ?? false,
     counts: opts.counts,
     formatCount: opts.formatCount ?? defaultFormatCount,
@@ -1279,6 +1283,8 @@ function countFor(
 
 function renderRegionLabel(parts: string[], r: Region, o: Resolved): void {
   if (o.memberCallouts?.[r.combination]) return;
+  if (!o.showUnplacedLabels && !Object.hasOwn(o.placements, r.combination))
+    return;
   const placement = o.placements[r.combination];
   const anchor = placement?.anchor ?? r.labelAnchor;
   // Set names live outside the diagram in set-label mode, so the region box
