@@ -139,11 +139,6 @@ jobs:
           wasm-pack build crates/eunoia-wasm --target bundler --out-dir "${{ github.workspace }}/npm"
           node ts/prepare-package.mjs
 
-      - name: Set up Diplodocus
-        uses: jolars/setup-diplodocus@v1
-        with:
-          version: "0.21.0"
-
       - name: Install web dependencies
         run: pnpm install --frozen-lockfile
         working-directory: web

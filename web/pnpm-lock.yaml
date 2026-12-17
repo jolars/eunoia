@@ -217,6 +217,9 @@ importers:
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.12
+      diplodocus:
+        specifier: 0.21.0
+        version: 0.21.0
       prettier:
         specifier: ^3.10.1
         version: 3.10.3
@@ -631,6 +634,36 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@jolars/diplodocus-darwin-arm64@0.21.0':
+    resolution: {integrity: sha512-UDpSPLEBc5c6YXsfqjKH6z12JtKwqEIo2Wop/iDq+OFLq431KXiriSaO8ZW6eCsPFN3CK1j0S1iPws9MCWyGPg==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@jolars/diplodocus-darwin-x64@0.21.0':
+    resolution: {integrity: sha512-B/DHo7wGoLHlvTcnH1hHLS+yr+/ny2ND4ee+TR7uj3G0rBP/MahrcaCpvp8OFIB8tGERxvwZqf9yEDv2rfZrHA==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@jolars/diplodocus-linux-arm64@0.21.0':
+    resolution: {integrity: sha512-Zhjso/NjKY/cZo3JtF1uUaMp4MJgrsl83vnWbFcd75UuAlyvokBOT/IQzLfEQFdwpczDPfz7hHLBpIi3KjpcSw==}
+    cpu: [arm64]
+    os: [linux]
+
+  '@jolars/diplodocus-linux-x64@0.21.0':
+    resolution: {integrity: sha512-GJiMFVvqZJo3/xJ1SZJ1NCNPJx9h7uNYstu5IARJSr/e0SjIbMuwofEzQblFHlKgJ4d67eowXyWEZe/MegIEJg==}
+    cpu: [x64]
+    os: [linux]
+
+  '@jolars/diplodocus-win32-arm64@0.21.0':
+    resolution: {integrity: sha512-j2tpX8G6JK8/229YN9C3zvZGnIMSZ+oz8obhcnI/FKzQ/KCi9MaV3uOfgI9YBDAZPju/V2IJCehCqnTsvKM8Xw==}
+    cpu: [arm64]
+    os: [win32]
+
+  '@jolars/diplodocus-win32-x64@0.21.0':
+    resolution: {integrity: sha512-7z9a1P1N/uY+ToCSGNHkldnAv9ItRWeoeHuw7QkQBRzYdTFnj8RNjW9VGyR+VAWrtWAQGPSv64fDZFp+ymUNAQ==}
+    cpu: [x64]
+    os: [win32]
+
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
 
@@ -996,6 +1029,11 @@ packages:
 
   devtools-protocol@0.0.1182435:
     resolution: {integrity: sha512-EmlkWb62wSbQNE1gRZZsi4KZYRaF5Skpp183LhRU7+sadKR06O1dHCjZmFSEG6Kv7P6S/UYLxcY3NlYwqKM99w==}
+
+  diplodocus@0.21.0:
+    resolution: {integrity: sha512-19eukoUYyP5ZKFbBGl48ndkG5rFaw12H8JdHBHGzqEryYtmEhno3l4q62pVNMRyJxkSCHH8celrVGjC0WTuPRw==}
+    engines: {node: '>=22'}
+    hasBin: true
 
   dompurify@3.5.1:
     resolution: {integrity: sha512-9fRTM0QJhaSDzR2y4Ym59AW3J3wvNIsQrFQmDilCsExEA/Daks2t5UXh75tE38PB7v8S2/3+JP1UT89Zo9YvEg==}
@@ -1761,6 +1799,24 @@ snapshots:
   '@img/sharp-win32-x64@0.35.6':
     optional: true
 
+  '@jolars/diplodocus-darwin-arm64@0.21.0':
+    optional: true
+
+  '@jolars/diplodocus-darwin-x64@0.21.0':
+    optional: true
+
+  '@jolars/diplodocus-linux-arm64@0.21.0':
+    optional: true
+
+  '@jolars/diplodocus-linux-x64@0.21.0':
+    optional: true
+
+  '@jolars/diplodocus-win32-arm64@0.21.0':
+    optional: true
+
+  '@jolars/diplodocus-win32-x64@0.21.0':
+    optional: true
+
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
@@ -2048,6 +2104,15 @@ snapshots:
   devalue@6.0.4: {}
 
   devtools-protocol@0.0.1182435: {}
+
+  diplodocus@0.21.0:
+    optionalDependencies:
+      '@jolars/diplodocus-darwin-arm64': 0.21.0
+      '@jolars/diplodocus-darwin-x64': 0.21.0
+      '@jolars/diplodocus-linux-arm64': 0.21.0
+      '@jolars/diplodocus-linux-x64': 0.21.0
+      '@jolars/diplodocus-win32-arm64': 0.21.0
+      '@jolars/diplodocus-win32-x64': 0.21.0
 
   dompurify@3.5.1:
     optionalDependencies:

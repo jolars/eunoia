@@ -1,7 +1,5 @@
 import { createHash } from "node:crypto";
-import { constants } from "node:fs";
 import {
-  access,
   cp,
   mkdir,
   mkdtemp,
@@ -9,6 +7,7 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { delimiter, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { configuration } from "../site.config.mjs";
@@ -85,21 +84,12 @@ export async function generator(options = {}) {
   const supplied = options.diplodocusBin ?? process.env.DIPLODOCUS_BIN;
   if (supplied) return resolve(supplied);
 
-  // Resolve the executable so the site caches can hash its contents.
+  // Resolve the native executable so the site caches hash the binary.
+  const require = createRequire(import.meta.url);
+  const fromDiplodocus = createRequire(require.resolve("diplodocus/package.json"));
+  const platform = `${process.platform}-${process.arch}`;
   const name = process.platform === "win32" ? "diplodocus.exe" : "diplodocus";
-  for (const directory of (process.env.PATH ?? "").split(delimiter)) {
-    const binary = resolve(directory, name);
-    if (
-      await access(binary, constants.X_OK).then(
-        () => true,
-        () => false,
-      )
-    )
-      return binary;
-  }
-  throw new Error(
-    "Diplodocus was not found on PATH. Enter the devenv shell or set DIPLODOCUS_BIN.",
-  );
+  return fromDiplodocus.resolve(`@jolars/diplodocus-${platform}/${name}`);
 }
 
 export async function extractSite(

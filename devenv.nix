@@ -26,7 +26,6 @@
     shfmt
     biome
     uv
-    inputs.diplodocus.packages.${pkgs.stdenv.hostPlatform.system}.default
   ];
 
   env.LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [

@@ -17,30 +17,6 @@
         "type": "github"
       }
     },
-    "diplodocus": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ],
-        "rust-overlay": [
-          "rust-overlay"
-        ]
-      },
-      "locked": {
-        "lastModified": 1796504790,
-        "narHash": "sha256-KNXF6jITlcwCzVOWqzxeOE8MfaLdwUCtOgvAcLZ8tak=",
-        "owner": "jolars",
-        "repo": "diplodocus",
-        "rev": "3767be308d222671576c73b908c32c1eaf24f12a",
-        "type": "github"
-      },
-      "original": {
-        "owner": "jolars",
-        "ref": "v0.21.0",
-        "repo": "diplodocus",
-        "type": "github"
-      }
-    },
     "flake-compat": {
       "flake": false,
       "locked": {
@@ -117,7 +93,6 @@
     "root": {
       "inputs": {
         "devenv": "devenv",
-        "diplodocus": "diplodocus",
         "git-hooks": "git-hooks",
         "nixpkgs": "nixpkgs",
         "rust-overlay": "rust-overlay"
