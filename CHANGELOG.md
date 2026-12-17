@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.11.0](https://github.com/jolars/eunoia/compare/v1.10.2...v1.11.0) (2026-12-17)
+
+### Features
+
+- **plotting:** simplify label placement modes ([`efcb8d1`](https://github.com/jolars/eunoia/commit/efcb8d1fae6b69343b87041e446f36c387a97e58))
+- **plotting:** place callouts in nearby clear space ([`256bac7`](https://github.com/jolars/eunoia/commit/256bac7a2534a381a1bb7b2d25b9dfdfacf7e9ad))
+
+### Bug Fixes
+
+- **plotting:** give crowded straight labels more room ([`b3fb4c1`](https://github.com/jolars/eunoia/commit/b3fb4c1d1756cfcc83ad758df2052ada415b00d9))
+- **plotting:** shorten straight leaders where clearance permits ([`d2c8b01`](https://github.com/jolars/eunoia/commit/d2c8b0110421f422c66e111b1f160a16d02c4903))
+- **plotting:** bound straight leader detours around labels ([`a525664`](https://github.com/jolars/eunoia/commit/a52566427719c6de4f6c96366430fda27ac4065f))
+- **plotting:** maximize clearance around interior label boxes ([`ffce464`](https://github.com/jolars/eunoia/commit/ffce464405429e024d2e34f8282ba77d83e7f734))
+- **plotting:** shorten crowded straight leaders near the diagram edge ([`e5ca80a`](https://github.com/jolars/eunoia/commit/e5ca80a40ee338d112e305a5711a111543ebe359))
+- **plotting:** search nearby gaps in existing leader strategies ([`309b6ad`](https://github.com/jolars/eunoia/commit/309b6add4a312c8b525a2486e40ec36184d53b04))
+- **ts:** preserve explicit zeros in inclusive inputs ([`a8bad75`](https://github.com/jolars/eunoia/commit/a8bad75ed2b51162687b845637f92b70605a8d53))
+- **spec:** reject nonfinite complement values ([`011dca8`](https://github.com/jolars/eunoia/commit/011dca8149118138d866c22be41b7a4387fb19f3))
+- **spec:** reject invalid set and intersection sizes ([`dfc2347`](https://github.com/jolars/eunoia/commit/dfc23479f2c9ae4cc3412bae791cf4fd96837557))
+
+### Performance Improvements
+
+- **geometry:** reuse overlap checks and ellipse arc integrals ([`f48a2db`](https://github.com/jolars/eunoia/commit/f48a2db9f9a751f8b82830310efd7fc2e80d39ed))
+
 ## [1.10.2](https://github.com/jolars/eunoia/compare/v1.10.1...v1.10.2) (2026-11-11)
 
 ### Bug Fixes
