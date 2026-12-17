@@ -88,6 +88,52 @@
   const LABEL_SIZE = 5;
 
   let container: HTMLDivElement | null = $state(null);
+  let diagram: SVGSVGElement | null = $state(null);
+  let outgoing: SVGSVGElement | null = null;
+  let incomingFade: Animation | null = null;
+
+  function clearFitTransition() {
+    outgoing?.remove();
+    outgoing = null;
+    incomingFade?.cancel();
+    incomingFade = null;
+  }
+
+  function crossfadeFit() {
+    clearFitTransition();
+    const parent = diagram?.parentElement;
+    if (
+      !diagram ||
+      !parent ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+
+    // Keep the previous viewBox, paths, and labels together while the new
+    // regions render and their labels are measured.
+    const previous = diagram.cloneNode(true) as SVGSVGElement;
+    const bounds = diagram.getBoundingClientRect();
+    const frame = parent.getBoundingClientRect();
+    previous.setAttribute("aria-hidden", "true");
+    Object.assign(previous.style, {
+      position: "absolute",
+      pointerEvents: "none",
+      left: `${bounds.left - frame.left - parent.clientLeft}px`,
+      top: `${bounds.top - frame.top - parent.clientTop}px`,
+      width: `${bounds.width}px`,
+      height: `${bounds.height}px`,
+    });
+    parent.append(previous);
+    outgoing = previous;
+
+    const timing = { duration: 180, easing: "ease-out" };
+    previous.animate([{ opacity: 1 }, { opacity: 0 }], timing).onfinish =
+      () => {
+        previous.remove();
+        if (outgoing === previous) outgoing = null;
+      };
+    incomingFade = diagram.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+  }
 
   let worker: Worker | null = null;
   let nextId = 0;
@@ -160,8 +206,11 @@
       fitting = false;
       error = null;
       const layout = msg.result?.layout;
-      regions =
+      const nextRegions =
         layout && layout.mode === "regions" ? (layout.regions as Region[]) : [];
+      if (regions.length && nextRegions.length) crossfadeFit();
+      else clearFitTransition();
+      regions = nextRegions;
     };
     w.onerror = (e) => {
       booting = false;
@@ -212,6 +261,7 @@
   });
 
   $effect(() => () => {
+    clearFitTransition();
     if (debounce) clearTimeout(debounce);
     worker?.terminate();
     worker = null;
@@ -360,6 +410,7 @@
       </div>
     {:else}
       <svg
+        bind:this={diagram}
         viewBox={viewBoxAttr}
         class="w-full text-ink"
         style="aspect-ratio: {aspectRatio}; max-height: 360px;"
