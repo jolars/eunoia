@@ -11,9 +11,15 @@
 //! produced by [`crate::plotting::decompose_regions`] (or
 //! [`crate::Layout::region_polygons`]).
 
-use crate::geometry::primitives::Point;
+use i_overlay::core::fill_rule::FillRule;
+use i_overlay::core::overlay_rule::OverlayRule;
+use i_overlay::float::single::SingleFloatOverlay;
+
+use crate::geometry::primitives::{Bounds, Point};
 use crate::geometry::shapes::{Polygon, Rectangle};
-use crate::plotting::regions::{RegionPiece, poi_with_holes, point_in_polygon, signed_clearance};
+use crate::plotting::regions::{
+    RegionPiece, poi_with_holes, point_in_polygon, scan_intervals, signed_clearance,
+};
 
 /// Best-effort largest axis-aligned rectangle of the given `aspect_ratio`
 /// (width / height) inscribed in the union of `pieces` (each piece's outer
@@ -107,18 +113,9 @@ pub fn largest_inscribed_rect(
     // Outer-bbox of the winning piece, used both for the score denominator
     // and as the upper cap on the binary-search range (no rect can exceed
     // the bbox of the polygon it's inscribed in).
-    let mut min_x = f64::INFINITY;
-    let mut min_y = f64::INFINITY;
-    let mut max_x = f64::NEG_INFINITY;
-    let mut max_y = f64::NEG_INFINITY;
-    for p in winning.outer.vertices() {
-        min_x = min_x.min(p.x());
-        max_x = max_x.max(p.x());
-        min_y = min_y.min(p.y());
-        max_y = max_y.max(p.y());
-    }
-    let bbox_w = max_x - min_x;
-    let bbox_h = max_y - min_y;
+    let bounds = ring_bounds(winning.outer.vertices());
+    let bbox_w = bounds.width();
+    let bbox_h = bounds.height();
     let bbox_short = bbox_w.min(bbox_h);
     if bbox_short <= 0.0 {
         return None;
@@ -374,13 +371,11 @@ pub fn principal_axis(piece: &RegionPiece) -> (f64, f64) {
     (angle, elongation)
 }
 
-/// Tries to inscribe an axis-aligned `w × h` rectangle inside `pieces` and
-/// returns its centre on success, `None` on failure.
+/// Places an axis-aligned `w × h` label box inside a region.
 ///
-/// This is a thin predicate over [`largest_inscribed_rect`]: we ask for the
-/// largest rectangle of aspect ratio `w / h` and accept the answer when its
-/// width (and therefore, given the preserved aspect ratio, its height) meets
-/// the request.
+/// The returned centre maximizes the label box's minimum distance to the
+/// region boundary up to the search precision. All components and their holes
+/// participate in the search. An exact fit can touch the boundary.
 ///
 /// # Anchor convention
 ///
@@ -395,19 +390,7 @@ pub fn principal_axis(piece: &RegionPiece) -> (f64, f64) {
 ///
 /// Returns `None` when:
 /// * `w` or `h` is non-positive or non-finite.
-/// * `pieces` is empty or every piece has non-positive signed clearance
-///   (degenerate input).
-/// * The largest inscribed rectangle of aspect `w / h` is strictly smaller
-///   than the request.
-///
-/// # Caveat (POI-centred)
-///
-/// [`largest_inscribed_rect`] keeps the rectangle centre fixed at the
-/// region's POI and grows directionally up to the configured `precision`,
-/// so the predicate is sound (a `Some` rectangle is always strictly
-/// inscribed) and tight for that centre. Callers wanting a non-POI anchor
-/// — e.g. shifting toward one end of a strongly anisotropic region —
-/// should compose their own centre search on top of `largest_inscribed_rect`.
+/// * The box cannot fit inside any piece at the requested precision.
 ///
 /// # Examples
 ///
@@ -440,16 +423,137 @@ pub fn fit_label_in_region(
     if !(w.is_finite() && h.is_finite()) || w <= 0.0 || h <= 0.0 {
         return None;
     }
-    let (rect, _score) = largest_inscribed_rect(pieces, w / h, precision)?;
-    // Aspect is preserved by `largest_inscribed_rect`, so checking width
-    // suffices; we still check height for FP-safety against the tiny
-    // rounding wobble in `1 / sqrt(1 + a^2)`.
-    let eps = 1e-9 * w.max(h);
-    if rect.width() + eps >= w && rect.height() + eps >= h {
-        Some(*rect.center())
-    } else {
-        None
+    let (hw, hh) = (w / 2.0, h / 2.0);
+    let mut best: Option<(Point, f64)> = None;
+    let mut fits_bounds = false;
+    for piece in pieces {
+        let bounds = ring_bounds(piece.outer.vertices());
+        let max_clearance = 0.5 * (bounds.width() - w).min(bounds.height() - h);
+        fits_bounds |= max_clearance >= 0.0;
+        if max_clearance <= best.map_or(0.0, |(_, clearance)| clearance) {
+            continue;
+        }
+
+        for centres in feasible_label_centres(piece, hw, hh) {
+            if let Some((point, clearance)) = label_clearance_pole(&centres, precision)
+                && best.is_none_or(|(_, distance)| clearance > distance)
+                && rect_fits_in_piece(piece, point.x(), point.y(), hw, hh)
+            {
+                best = Some((point, clearance));
+            }
+        }
     }
+    if let Some((point, _)) = best {
+        return Some(point);
+    }
+
+    // Polygon clipping discards zero-area output. Preserve fits at the
+    // original region pole when the feasible set collapses to a point or line.
+    if !fits_bounds {
+        return None;
+    }
+    let (rect, _) = largest_inscribed_rect(pieces, w / h, precision.max(f64::EPSILON))?;
+    let epsilon = 1e-9 * w.max(h);
+    (rect.width() + epsilon >= w && rect.height() + epsilon >= h).then_some(*rect.center())
+}
+
+fn label_clearance_pole(centres: &RegionPiece, precision: f64) -> Option<(Point, f64)> {
+    let bounds = ring_bounds(centres.outer.vertices());
+    let precision = precision.max(f64::EPSILON * bounds.width().max(bounds.height()));
+    let (x, y) = (
+        bounds.x_min.midpoint(bounds.x_max),
+        bounds.y_min.midpoint(bounds.y_max),
+    );
+    let clearance = signed_clearance(x, y, centres);
+    let max_clearance = 0.5 * bounds.width().min(bounds.height());
+    if clearance > 0.0 && max_clearance - clearance <= precision {
+        return Some((Point::new(x, y), clearance));
+    }
+    if max_clearance > precision {
+        // Distance to the feasible-centre boundary is the shortest
+        // translation that brings the box into contact with the region.
+        return poi_with_holes(std::slice::from_ref(centres), precision);
+    }
+
+    // The thin dimension already bounds the maximum clearance within the
+    // requested precision. An interior point from a cross-section avoids
+    // filling a long, thin area with tiny square search cells.
+    scan_intervals(centres, y)
+        .into_iter()
+        .map(|(left, right)| {
+            let x = left.midpoint(right);
+            (Point::new(x, y), signed_clearance(x, y, centres))
+        })
+        .filter(|&(_, clearance)| clearance > 0.0)
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+}
+
+fn ring_bounds(vertices: &[Point]) -> Bounds {
+    let mut bounds = Bounds::new(
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+    );
+    for p in vertices {
+        bounds.x_min = bounds.x_min.min(p.x());
+        bounds.x_max = bounds.x_max.max(p.x());
+        bounds.y_min = bounds.y_min.min(p.y());
+        bounds.y_max = bounds.y_max.max(p.y());
+    }
+    bounds
+}
+
+fn feasible_label_centres(piece: &RegionPiece, hw: f64, hh: f64) -> Vec<RegionPiece> {
+    // Eroding along each axis in turn is equivalent to eroding by the box.
+    // The narrower edge sweeps produce fewer intersections for the clipper.
+    erode_along_axis(piece, hw, 0.0)
+        .iter()
+        .flat_map(|piece| erode_along_axis(piece, 0.0, hh))
+        .collect()
+}
+
+fn erode_along_axis(piece: &RegionPiece, dx: f64, dy: f64) -> Vec<RegionPiece> {
+    let rings: Vec<_> = std::iter::once(&piece.outer)
+        .chain(&piece.holes)
+        .map(Polygon::vertices)
+        .collect();
+    // A translated line segment meets a boundary edge if its centre lies in
+    // the parallelogram swept out by the edge. All sweeps, including those
+    // around holes, have the same winding and are subtracted as a union.
+    let sweeps: Vec<_> = rings
+        .iter()
+        .flat_map(|ring| {
+            ring.iter()
+                .zip(ring.iter().cycle().skip(1))
+                .take(ring.len())
+                .filter_map(|(a, b)| {
+                    let cross = dx * (b.y() - a.y()) - dy * (b.x() - a.x());
+                    if cross == 0.0 {
+                        return None;
+                    }
+                    let (a, b) = if cross > 0.0 { (a, b) } else { (b, a) };
+                    Some([
+                        Point::new(a.x() - dx, a.y() - dy),
+                        Point::new(a.x() + dx, a.y() + dy),
+                        Point::new(b.x() + dx, b.y() + dy),
+                        Point::new(b.x() - dx, b.y() - dy),
+                    ])
+                })
+        })
+        .collect();
+    let clips: Vec<_> = sweeps.iter().map(|vertices| vertices.as_slice()).collect();
+    rings
+        .overlay(&clips, OverlayRule::Difference, FillRule::NonZero)
+        .into_iter()
+        .filter_map(|shape| {
+            let mut contours = shape.into_iter().map(Polygon::new);
+            Some(RegionPiece {
+                outer: contours.next()?,
+                holes: contours.collect(),
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -762,8 +866,6 @@ mod tests {
 
     #[test]
     fn test_fit_label_comfortably_fits_square() {
-        // 10×10 region, label (2, 1). Aspect 2 → max-inscribed (8.94, 4.47),
-        // both ≫ request, so the predicate returns the centre near (5, 5).
         let pieces = vec![axis_aligned_square_piece(10.0)];
         let anchor = fit_label_in_region(&pieces, 2.0, 1.0, 0.01).unwrap();
         assert!((anchor.x() - 5.0).abs() < 0.2, "x = {}", anchor.x());
@@ -771,10 +873,61 @@ mod tests {
     }
 
     #[test]
+    fn fit_label_finds_room_in_the_wide_arm_of_a_region() {
+        let piece = RegionPiece {
+            outer: Polygon::new(vec![
+                Point::new(0.0, 0.0),
+                Point::new(20.0, 0.0),
+                Point::new(20.0, 3.0),
+                Point::new(6.0, 3.0),
+                Point::new(6.0, 12.0),
+                Point::new(0.0, 12.0),
+            ]),
+            holes: vec![],
+        };
+        let pieces = std::slice::from_ref(&piece);
+        let (poi, _) = poi_with_holes(pieces, 0.01).unwrap();
+        assert!(!rect_fits_in_piece(&piece, poi.x(), poi.y(), 4.5, 0.5));
+
+        let anchor = fit_label_in_region(pieces, 9.0, 1.0, 0.01).unwrap();
+        assert!((anchor.y() - 1.5).abs() <= 0.01);
+        assert!(rect_fits_in_piece(
+            &piece,
+            anchor.x(),
+            anchor.y(),
+            5.45,
+            1.45
+        ));
+    }
+
+    #[test]
+    fn fit_label_handles_a_thin_strip_of_feasible_centres() {
+        let pieces = [axis_aligned_square_piece(10.0)];
+        let anchor = fit_label_in_region(&pieces, 2.0, 10.0 - 1e-7, 0.01).unwrap();
+        assert!((anchor.y() - 5.0).abs() < 5e-8);
+        assert!((1.0..9.0).contains(&anchor.x()));
+    }
+
+    #[test]
+    fn fit_label_preserves_an_exact_fit_at_the_region_pole() {
+        let piece = RegionPiece {
+            outer: Polygon::new(vec![
+                Point::new(-1.0, 0.0),
+                Point::new(0.0, -1.0),
+                Point::new(1.0, 0.0),
+                Point::new(0.0, 1.0),
+            ]),
+            holes: vec![],
+        };
+        assert_eq!(
+            fit_label_in_region(&[piece], 1.0, 1.0, 0.01),
+            Some(Point::new(0.0, 0.0)),
+        );
+    }
+
+    #[test]
     fn test_fit_label_too_wide_returns_none() {
         let pieces = vec![axis_aligned_square_piece(10.0)];
-        // 11.0 > region's bbox short side (10.0); even at aspect 11 the
-        // radial-conservative fit can't span 11 units of width.
         assert!(fit_label_in_region(&pieces, 11.0, 1.0, 0.01).is_none());
     }
 

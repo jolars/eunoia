@@ -520,6 +520,52 @@ pub fn classify_into_pieces(rings: Vec<Polygon>) -> Vec<RegionPiece> {
     pieces
 }
 
+/// Interior x-intervals of `piece` along the horizontal line `y`.
+///
+/// Uses the same half-open crossing rule as
+/// [`point_in_polygon`](crate::plotting::regions::point_in_polygon) —
+/// `(a.y > y) != (b.y > y)` — over the outer ring and every hole, then pairs
+/// the sorted crossings even-odd. Sharing the rule is what makes this agree
+/// with the crate's other containment tests; sharing it across rings is what
+/// makes holes subtract themselves.
+pub(super) fn scan_intervals(piece: &RegionPiece, y: f64) -> Vec<(f64, f64)> {
+    let mut xs = Vec::new();
+    ring_crossings(piece.outer.vertices(), y, &mut xs);
+    for hole in &piece.holes {
+        ring_crossings(hole.vertices(), y, &mut xs);
+    }
+    if xs.len() < 2 {
+        return Vec::new();
+    }
+    xs.sort_by(f64::total_cmp);
+    // An odd crossing count can only come from a degenerate ring; drop the
+    // unpaired tail rather than inventing an unbounded interval.
+    let (pairs, _) = xs.as_chunks::<2>();
+    pairs
+        .iter()
+        .map(|&[a, b]| (a, b))
+        .filter(|(a, b)| b > a)
+        .collect()
+}
+
+/// Appends the x-intercepts where the closed ring crosses the line `y`.
+fn ring_crossings(ring: &[Point], y: f64, out: &mut Vec<f64>) {
+    let n = ring.len();
+    if n < 3 {
+        return;
+    }
+    let mut j = n - 1;
+    for i in 0..n {
+        let (xi, yi) = (ring[i].x(), ring[i].y());
+        let (xj, yj) = (ring[j].x(), ring[j].y());
+        // The half-open test guarantees `yj != yi`, so the division is safe.
+        if (yi > y) != (yj > y) {
+            out.push(xi + (y - yi) * (xj - xi) / (yj - yi));
+        }
+        j = i;
+    }
+}
+
 /// Minimum Euclidean distance from `(px, py)` to any segment in any of the
 /// given polygon rings. Returns `f64::INFINITY` when every ring is degenerate
 /// (fewer than two vertices).

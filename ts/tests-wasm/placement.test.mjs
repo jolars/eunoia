@@ -7,6 +7,7 @@ import {
   euler,
   placeLabelsForRegions,
   placeSetLabels,
+  venn,
 } from "../../npm/index.js";
 import { boundingBox } from "../../npm/svg.js";
 
@@ -77,7 +78,7 @@ test("straight leaders use the gaps near the clinical diagram's narrow overlaps"
   ]);
 });
 
-test("straight leaders can shorten the balanced-four callout without skimming another label", () => {
+test("the balanced-four overlap fits its label inside the region", () => {
   const layout = euler({
     sets: {
       A: 10,
@@ -121,24 +122,27 @@ test("straight leaders can shorten the balanced-four callout without skimming an
       leaderGap: unit * 1.5,
     },
   });
-  const { tether, leaderEnd } = placements["B&C&D"];
-  const dx = leaderEnd.x - tether.x;
-  const dy = leaderEnd.y - tether.y;
-  const length = Math.hypot(dx, dy);
-  assert.ok(length < 40 * unit, `Leader length ${length / unit}`);
+  const key = "B&C&D";
+  assert.equal(placements[key].kind, "interior");
+  assert.equal(placements[key].tether, undefined);
+  const region = layout.regions.find((region) => region.combination === key);
+  assertPaddedBoxCornersInside(region, placements[key].anchor, sizes[key], unit);
+});
 
-  const neighbor = placements["A&B&C"].anchor;
-  const { w, h } = sizes["A&B&C"];
-  const projection = ((neighbor.x - tether.x) * dx + (neighbor.y - tether.y) * dy)
-    / (length * length);
-  const t = Math.max(0, Math.min(1, projection));
-  const distance = Math.hypot(
-    neighbor.x - tether.x - t * dx,
-    neighbor.y - tether.y - t * dy,
-  );
-  // The text box fits inside this circle, so the distance gives a lower
-  // bound on the clearance without requiring a particular route.
-  assert.ok(distance - 0.5 * Math.hypot(w, h) > unit);
+test("the five-set Venn overlap leaves room around the count", () => {
+  const layout = venn({ n: 5, shape: "ellipse", output: "regions" });
+  const { minX, minY, maxX, maxY } = boundingBox(layout);
+  const unit = Math.max(maxX - minX, maxY - minY) / 100;
+  const key = "B&C&D&E";
+  const size = { w: 9.75 * unit, h: 5 * unit };
+  const placements = placeLabelsForRegions({
+    regions: layout.regions,
+    sizes: { [key]: size },
+    strategy: { precision: 0.3 * unit },
+  });
+  assert.equal(placements[key].kind, "interior");
+  const region = layout.regions.find((region) => region.combination === key);
+  assertPaddedBoxCornersInside(region, placements[key].anchor, size, 0.65 * unit);
 });
 
 test("nested set label stays inside enclosing set through TS and WASM", () => {
@@ -208,6 +212,22 @@ function inRing([x, y], ring) {
     }
   }
   return inside;
+}
+
+function assertPaddedBoxCornersInside(region, anchor, { w, h }, padding) {
+  const hw = w / 2 + padding;
+  const hh = h / 2 + padding;
+  const corners = [-hw, hw].flatMap((dx) =>
+    [-hh, hh].map((dy) => [anchor.x + dx, anchor.y + dy]),
+  );
+  const points = (ring) => ring.vertices.map(({ x, y }) => [x, y]);
+  assert.ok(
+    region.pieces.some(({ outer, holes }) =>
+      corners.every((p) => inRing(p, points(outer)) &&
+        holes.every((hole) => !inRing(p, points(hole)))),
+    ),
+    `Padded label corners should fit in ${region.combination}`,
+  );
 }
 
 function traversal(start, end, own) {

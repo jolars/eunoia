@@ -87,11 +87,19 @@ pub(super) fn refine_straight_leaders(
         let pieces = &regions.get(&entry.combo).unwrap()[..];
         let original = leaders[i];
         let original_cost = foreign_length(original, &entry.combo, &obstacles, epsilon);
+        let original_hits_label = interior_boxes
+            .iter()
+            .any(|b| leader_hits_box(original, b, 0.0))
+            || boxes
+                .iter()
+                .enumerate()
+                .any(|(j, b)| j != i && leader_hits_box(original, b, 0.0));
         let old_angle = (entry.anchor.y() - entry.poi.y()).atan2(entry.anchor.x() - entry.poi.x());
         let margin = matched_margin.unwrap_or(entry.margin).max(0.0);
         let mut best_anchor = entry.anchor;
         let mut best_leader = original;
         let mut best_score = (original_cost, distance(original.0, original.1), 0.0);
+        let mut best_hits_label = original_hits_label;
         let neighbors = (matched_margin.is_some() && order.len() > 2).then(|| {
             let pos = order.iter().position(|&idx| idx == i).unwrap();
             let prev = angle(&entries[order[(pos + order.len() - 1) % order.len()]].anchor);
@@ -129,7 +137,7 @@ pub(super) fn refine_straight_leaders(
                         ))
                 })
         };
-        if original_cost > epsilon {
+        if original_cost > epsilon || original_hits_label {
             let mut directions = vec![
                 (
                     entry.anchor.x() - entry.poi.x(),
@@ -184,7 +192,11 @@ pub(super) fn refine_straight_leaders(
                         - TAU / 2.0)
                         .abs();
                     let score = (cost, distance(leader.0, leader.1), deviation);
-                    if cost >= original_cost - epsilon || !better(score, best_score, epsilon) {
+                    // Clearing another label takes precedence over reducing
+                    // how much of the line is drawn through other regions.
+                    if (!original_hits_label && cost >= original_cost - epsilon)
+                        || (!best_hits_label && !better(score, best_score, epsilon))
+                    {
                         continue;
                     }
                     if !clear(&anchor, leader, 0.0) {
@@ -193,6 +205,7 @@ pub(super) fn refine_straight_leaders(
                     best_anchor = anchor;
                     best_leader = leader;
                     best_score = score;
+                    best_hits_label = false;
                 }
             }
         }

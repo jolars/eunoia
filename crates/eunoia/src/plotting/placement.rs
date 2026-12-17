@@ -11,7 +11,7 @@ use crate::geometry::traits::BoundingBox;
 use crate::plotting::clip::polygon_union_many;
 use crate::plotting::inscribed::{fit_label_in_region, principal_axis};
 use crate::plotting::regions::{
-    RegionPiece, RegionPolygons, classify_into_pieces, signed_clearance,
+    RegionPiece, RegionPolygons, classify_into_pieces, poi_with_holes, signed_clearance,
 };
 use crate::spec::Combination;
 
@@ -348,13 +348,6 @@ impl PlacementStrategy {
 /// input) are omitted from the result map.
 /// [`LeaderStrategy::InteriorOnly`] also omits labels too large for their region.
 ///
-/// # Caveats
-///
-/// The interior fit-check inherits the radial-conservative bound from
-/// [`fit_label_in_region`]; very anisotropic regions may bounce a fitting
-/// label out to the exterior fallback. A tighter directional-clearance
-/// solver is a planned follow-up.
-///
 /// # Examples
 ///
 /// ```
@@ -452,7 +445,6 @@ pub fn place_labels(
         .map(|r| 0.05 * r.width().hypot(r.height()))
         .unwrap_or(0.0);
 
-    let pois = regions.label_points(strategy.precision);
     let mut out: HashMap<String, LabelPlacement> = HashMap::with_capacity(sizes.len());
     let mut exteriors: Vec<ExteriorEntry> = Vec::new();
 
@@ -484,7 +476,7 @@ pub fn place_labels(
         // however they choose).
         let Some(bbox) = diagram_bbox else { continue };
         let Some(centroid) = centroid else { continue };
-        let Some(poi) = pois.get(&combo).copied() else {
+        let Some((poi, _)) = poi_with_holes(pieces, strategy.precision) else {
             continue;
         };
 
@@ -748,8 +740,6 @@ fn place_elbow_labels(
         None => union_bbox(regions),
     };
     let centroid = diagram_bbox.map(|r| *r.center());
-    let pois = regions.label_points(strategy.precision);
-
     let mut out: HashMap<String, LabelPlacement> = HashMap::with_capacity(sizes.len());
 
     // Exterior candidate, before the vertical-distribution sweep. Its
@@ -778,7 +768,7 @@ fn place_elbow_labels(
         // skip the region if either is missing (degenerate input), mirroring
         // the straight path's skip behaviour.
         let Some(centroid) = centroid else { continue };
-        let Some(poi) = pois.get(&combo).copied() else {
+        let Some((poi, _)) = poi_with_holes(pieces, strategy.precision) else {
             continue;
         };
 

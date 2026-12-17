@@ -410,3 +410,65 @@ fn an_already_clear_leader_keeps_its_original_anchor() {
     assert_eq!(result["A"].kind, PlacementKind::ExteriorRaycast);
     assert_eq!(result["A"].anchor, Point::new(1.0, 5.0));
 }
+
+#[test]
+fn a_straight_leader_can_leave_its_route_to_clear_an_exterior_label() {
+    let a = Combination::new(&["A"]);
+    let b = Combination::new(&["B"]);
+    let source = rectangle(0.0, 0.0, 0.5, 0.5);
+    let neighbor = rectangle(5.0, -3.0, 0.5, 0.5);
+    let regions = RegionPolygons::from_map(HashMap::from([
+        (a.clone(), vec![source.clone()]),
+        (b.clone(), vec![neighbor.clone()]),
+    ]));
+    let entry = |key: &str, combo, poi, anchor, direction| ExteriorEntry {
+        key: key.to_string(),
+        combo,
+        poi,
+        anchor,
+        home: anchor,
+        direction,
+        margin: 0.5,
+        w: 1.0,
+        h: 1.0,
+    };
+    let mut entries = [
+        entry(
+            "A",
+            a,
+            Point::new(0.25, 0.25),
+            Point::new(9.0, 0.25),
+            (1.0, 0.0),
+        ),
+        entry(
+            "B",
+            b,
+            Point::new(5.25, -2.75),
+            Point::new(5.25, 0.25),
+            (0.0, 1.0),
+        ),
+    ];
+    let strategy = PlacementStrategy::default();
+    let pieces = regions.get(&entries[0].combo).unwrap();
+    let original = straight_leader(&entries[0], &entries[0].anchor, pieces, &strategy);
+    assert!(leader_hits_box(
+        original,
+        &label_box(&entries[1].anchor, 1.0, 1.0),
+        0.0
+    ));
+
+    refine_straight_leaders(
+        &mut entries,
+        &regions,
+        &[source, neighbor],
+        &union_bbox(&regions).unwrap(),
+        &[],
+        &strategy,
+    );
+    let leader = straight_leader(&entries[0], &entries[0].anchor, pieces, &strategy);
+    assert!(!leader_hits_box(
+        leader,
+        &label_box(&entries[1].anchor, 1.0, 1.0),
+        0.0
+    ));
+}

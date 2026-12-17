@@ -1,9 +1,9 @@
 # Label Placement {#label-placement}
 
 Eunoia's label placer takes a decomposed diagram plus the dimensions of each
-label and hands back a position per region. Labels that fit inside their region
-anchor at the region's pole of inaccessibility (POI); labels that don't fit are
-placed outside the diagram with a `tether` for a leader line, or omitted in
+label and returns a position per region. Inside a region, the placer looks for
+the position with the most clearance around the label box. Labels that don't
+fit go outside the diagram with a `tether` for a leader line, or are omitted in
 interior-only mode.
 
 The placer works in the same coordinate frame as the fitted diagram and never
@@ -17,7 +17,8 @@ diagram and a `{ combination → (w, h) }` map. You get a `LabelPlacement` per
 region: interior when the box fits, exterior otherwise. The returned `kind`
 tells the renderer which branch fired:
 
-- `interior`: the box fits; anchor sits at the region's POI.
+- `interior`: the label box fits inside the region, and the anchor is its
+  center.
 - `exteriorRaycast`: initialized by the ray from the diagram centroid through
   the region's POI, then refined to reduce traversal through foreign regions.
 - `exteriorForceDirected`: initialized from the raycast position, then
@@ -92,7 +93,7 @@ point typically converges in one to three iterations.
 You only need the loop when **both** conditions hold: your font size is fixed in
 pixels or points (so a label's user-coordinate footprint is `font_px / scale`,
 and `scale` moves when the bbox does), **and** at least one label lands exterior
-(interior labels sit at their POI and never stretch the bbox). If either fails,
+(interior labels stay within the diagram bounds). If either fails,
 measure once and place once. Two common cases skip the loop entirely: fonts
 expressed in the diagram's own coordinate units make label sizes scale-invariant
 (this is what the web app does—`getBBox()` inside the SVG viewBox already
@@ -385,7 +386,3 @@ A few gotchas worth knowing:
   bboxes instead of pre-padded ones, use `strategy.leaderGap` to introduce the
   leader-side gap independently; it only affects `leaderEnd`, not label-vs-label
   separation.
-- **The interior fit-check uses a radial-conservative bound.** It never returns
-  false positives (the inscribed rectangle is always strictly inside the
-  region), but it can return false negatives for highly anisotropic regions. A
-  tighter directional-clearance solver is on the roadmap.
