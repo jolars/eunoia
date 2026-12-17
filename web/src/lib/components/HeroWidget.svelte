@@ -414,6 +414,7 @@
         style="aspect-ratio: {aspectRatio}; max-height: 360px;"
         preserveAspectRatio="xMidYMid meet"
         font-family={DEFAULT_FONT_FAMILY}
+        font-weight="700"
         xmlns="http://www.w3.org/2000/svg"
       >
         <!-- Hidden measurement host: each label rendered once so getBBox can
