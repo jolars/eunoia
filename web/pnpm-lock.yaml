@@ -218,8 +218,8 @@ importers:
         specifier: ^26.6.11
         version: 26.6.12
       diplodocus:
-        specifier: 0.21.0
-        version: 0.21.0
+        specifier: 0.23.0
+        version: 0.23.0
       prettier:
         specifier: ^3.10.1
         version: 3.10.3
@@ -634,33 +634,33 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@jolars/diplodocus-darwin-arm64@0.21.0':
-    resolution: {integrity: sha512-UDpSPLEBc5c6YXsfqjKH6z12JtKwqEIo2Wop/iDq+OFLq431KXiriSaO8ZW6eCsPFN3CK1j0S1iPws9MCWyGPg==}
+  '@jolars/diplodocus-darwin-arm64@0.23.0':
+    resolution: {integrity: sha512-dXLqagNdpl+pS/OzLRHrm3OgjKvjDN0872hNtt05JbTT9QIgyvdU1pO3F7z/DsVkFv98hFv/48t4klxSfP+T4A==}
     cpu: [arm64]
     os: [darwin]
 
-  '@jolars/diplodocus-darwin-x64@0.21.0':
-    resolution: {integrity: sha512-B/DHo7wGoLHlvTcnH1hHLS+yr+/ny2ND4ee+TR7uj3G0rBP/MahrcaCpvp8OFIB8tGERxvwZqf9yEDv2rfZrHA==}
+  '@jolars/diplodocus-darwin-x64@0.23.0':
+    resolution: {integrity: sha512-9UEBbiNR8KySp6jJ4qXa6kU3EwLPStXHwHRzRbejxZtB2LKhXHg4P/Z0jqeUHQmjbE4LD0236ugR0RLdp24Ljg==}
     cpu: [x64]
     os: [darwin]
 
-  '@jolars/diplodocus-linux-arm64@0.21.0':
-    resolution: {integrity: sha512-Zhjso/NjKY/cZo3JtF1uUaMp4MJgrsl83vnWbFcd75UuAlyvokBOT/IQzLfEQFdwpczDPfz7hHLBpIi3KjpcSw==}
+  '@jolars/diplodocus-linux-arm64@0.23.0':
+    resolution: {integrity: sha512-5Fe22Vai6HEp5mISzHvy2IqV9XWkIYpHUapMDDIYizkDTivnWitkgGZJc6WhbaJaA1utq/QJ8zf2E6pQsiN+Cw==}
     cpu: [arm64]
     os: [linux]
 
-  '@jolars/diplodocus-linux-x64@0.21.0':
-    resolution: {integrity: sha512-GJiMFVvqZJo3/xJ1SZJ1NCNPJx9h7uNYstu5IARJSr/e0SjIbMuwofEzQblFHlKgJ4d67eowXyWEZe/MegIEJg==}
+  '@jolars/diplodocus-linux-x64@0.23.0':
+    resolution: {integrity: sha512-WXQHAZdfEvlY+JF5l9MUKlYINgO56G4q57Iv0obo71vLaMHJhUYqPCX+QMrX+iwqD56QicvzotudE5IIakNcCQ==}
     cpu: [x64]
     os: [linux]
 
-  '@jolars/diplodocus-win32-arm64@0.21.0':
-    resolution: {integrity: sha512-j2tpX8G6JK8/229YN9C3zvZGnIMSZ+oz8obhcnI/FKzQ/KCi9MaV3uOfgI9YBDAZPju/V2IJCehCqnTsvKM8Xw==}
+  '@jolars/diplodocus-win32-arm64@0.23.0':
+    resolution: {integrity: sha512-dQ75U1pXPaIGj2aKV9wwAlfIHq1zIXc2dgT7qfBZ1Yfs3W2x4loGDJCQ1NbRyO5lPpwksHpnnYHGAdQqA26++A==}
     cpu: [arm64]
     os: [win32]
 
-  '@jolars/diplodocus-win32-x64@0.21.0':
-    resolution: {integrity: sha512-7z9a1P1N/uY+ToCSGNHkldnAv9ItRWeoeHuw7QkQBRzYdTFnj8RNjW9VGyR+VAWrtWAQGPSv64fDZFp+ymUNAQ==}
+  '@jolars/diplodocus-win32-x64@0.23.0':
+    resolution: {integrity: sha512-RJyYHr+ChCTux2X3I9S7gtru6A12vgvJi2pquKC1nW7OHuH1eTGE98+hZUuRt7iUfhQLWfSpTMZT9RQG4T6hug==}
     cpu: [x64]
     os: [win32]
 
@@ -1030,8 +1030,8 @@ packages:
   devtools-protocol@0.0.1182435:
     resolution: {integrity: sha512-EmlkWb62wSbQNE1gRZZsi4KZYRaF5Skpp183LhRU7+sadKR06O1dHCjZmFSEG6Kv7P6S/UYLxcY3NlYwqKM99w==}
 
-  diplodocus@0.21.0:
-    resolution: {integrity: sha512-19eukoUYyP5ZKFbBGl48ndkG5rFaw12H8JdHBHGzqEryYtmEhno3l4q62pVNMRyJxkSCHH8celrVGjC0WTuPRw==}
+  diplodocus@0.23.0:
+    resolution: {integrity: sha512-OlWj4CJ6UKR70QYXqG6NEcyubhqVKlGXoTwuL1dE5TcoN1+OgpE07KKzmDh35iHeJutWpJqUSgAPAckdHeUz8g==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -1799,22 +1799,22 @@ snapshots:
   '@img/sharp-win32-x64@0.35.6':
     optional: true
 
-  '@jolars/diplodocus-darwin-arm64@0.21.0':
+  '@jolars/diplodocus-darwin-arm64@0.23.0':
     optional: true
 
-  '@jolars/diplodocus-darwin-x64@0.21.0':
+  '@jolars/diplodocus-darwin-x64@0.23.0':
     optional: true
 
-  '@jolars/diplodocus-linux-arm64@0.21.0':
+  '@jolars/diplodocus-linux-arm64@0.23.0':
     optional: true
 
-  '@jolars/diplodocus-linux-x64@0.21.0':
+  '@jolars/diplodocus-linux-x64@0.23.0':
     optional: true
 
-  '@jolars/diplodocus-win32-arm64@0.21.0':
+  '@jolars/diplodocus-win32-arm64@0.23.0':
     optional: true
 
-  '@jolars/diplodocus-win32-x64@0.21.0':
+  '@jolars/diplodocus-win32-x64@0.23.0':
     optional: true
 
   '@jridgewell/gen-mapping@0.3.13':
@@ -2105,14 +2105,14 @@ snapshots:
 
   devtools-protocol@0.0.1182435: {}
 
-  diplodocus@0.21.0:
+  diplodocus@0.23.0:
     optionalDependencies:
-      '@jolars/diplodocus-darwin-arm64': 0.21.0
-      '@jolars/diplodocus-darwin-x64': 0.21.0
-      '@jolars/diplodocus-linux-arm64': 0.21.0
-      '@jolars/diplodocus-linux-x64': 0.21.0
-      '@jolars/diplodocus-win32-arm64': 0.21.0
-      '@jolars/diplodocus-win32-x64': 0.21.0
+      '@jolars/diplodocus-darwin-arm64': 0.23.0
+      '@jolars/diplodocus-darwin-x64': 0.23.0
+      '@jolars/diplodocus-linux-arm64': 0.23.0
+      '@jolars/diplodocus-linux-x64': 0.23.0
+      '@jolars/diplodocus-win32-arm64': 0.23.0
+      '@jolars/diplodocus-win32-x64': 0.23.0
 
   dompurify@3.5.1:
     optionalDependencies:
