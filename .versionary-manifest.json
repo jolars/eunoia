@@ -1,16 +1,16 @@
 {
   "manifest-version": 1,
-  "baseline-sha": "1924b9e866c961ee8e3efe51bdb52a27c4ef8888",
+  "baseline-sha": "41751df019569cd54a8bf0c26e2ff918c2ddb73b",
   "release-targets": [
     {
       "path": ".",
-      "version": "1.12.0",
-      "tag": "v1.12.0"
+      "version": "1.12.1",
+      "tag": "v1.12.1"
     },
     {
       "path": "ts",
-      "version": "1.12.0",
-      "tag": "eunoia-npm-v1.12.0",
+      "version": "1.13.0",
+      "tag": "eunoia-npm-v1.13.0",
       "dependencies": [
         "."
       ]
@@ -19,13 +19,13 @@
   "pending-release-targets": [
     {
       "path": ".",
-      "version": "1.12.0",
-      "tag": "v1.12.0"
+      "version": "1.12.1",
+      "tag": "v1.12.1"
     },
     {
       "path": "ts",
-      "version": "1.12.0",
-      "tag": "eunoia-npm-v1.12.0",
+      "version": "1.13.0",
+      "tag": "eunoia-npm-v1.13.0",
       "dependencies": [
         "."
       ]

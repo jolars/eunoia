@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.13.0](https://github.com/jolars/eunoia/compare/eunoia-npm-v1.12.0...eunoia-npm-v1.13.0) (2026-12-19)
+
+### Features
+
+- **ts:** default SVG labels to bold ([`b2e48cb`](https://github.com/jolars/eunoia/commit/b2e48cb814b0c964dc23721ce09435c729a6f3f8))
+
+### Dependencies
+
+- updated eunoia to v1.12.1
+
 ## [1.12.0](https://github.com/jolars/eunoia/compare/eunoia-npm-v1.11.0...eunoia-npm-v1.12.0) (2026-12-17)
 
 ### Dependencies
