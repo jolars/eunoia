@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.12.1](https://github.com/jolars/eunoia/compare/v1.12.0...v1.12.1) (2026-12-19)
+
+### Bug Fixes
+
+- **plotting:** keep set labels close to long edges ([`2132f53`](https://github.com/jolars/eunoia/commit/2132f53442680d2d029a63ac6d58d03eed24e16f))
+
 ## [1.12.0](https://github.com/jolars/eunoia/compare/v1.11.0...v1.12.0) (2026-12-17)
 
 ### Features
