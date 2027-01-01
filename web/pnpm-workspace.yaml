@@ -6,6 +6,7 @@ allowBuilds:
 minimumReleaseAge: 1440
 
 overrides:
+  "miniflare>ws": ^8.23.4
   devalue: 6.0.4
   dompurify: 3.5.3
   fflate: 0.8.4
